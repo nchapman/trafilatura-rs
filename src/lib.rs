@@ -76,6 +76,8 @@
 pub mod dom;
 pub mod error;
 pub(crate) mod extraction;
+#[cfg(feature = "markdown")]
+mod markdown_tables;
 pub mod metadata;
 pub mod options;
 pub mod result;

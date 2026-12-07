@@ -27,25 +27,28 @@ pub struct ExtractResult {
 use html2markdown::Options as MarkdownOptions;
 
 #[cfg(feature = "markdown")]
+use crate::markdown_tables::compact_tables;
+
+#[cfg(feature = "markdown")]
 impl ExtractResult {
     /// Convert `content_html` to Markdown using default options.
     pub fn content_markdown(&self) -> String {
-        html2markdown::convert(&self.content_html)
+        compact_tables(&html2markdown::convert(&self.content_html))
     }
 
     /// Convert `content_html` to Markdown with custom options.
     pub fn content_markdown_with(&self, options: &MarkdownOptions) -> String {
-        html2markdown::convert_with(&self.content_html, options)
+        compact_tables(&html2markdown::convert_with(&self.content_html, options))
     }
 
     /// Convert `comments_html` to Markdown using default options.
     pub fn comments_markdown(&self) -> String {
-        html2markdown::convert(&self.comments_html)
+        compact_tables(&html2markdown::convert(&self.comments_html))
     }
 
     /// Convert `comments_html` to Markdown with custom options.
     pub fn comments_markdown_with(&self, options: &MarkdownOptions) -> String {
-        html2markdown::convert_with(&self.comments_html, options)
+        compact_tables(&html2markdown::convert_with(&self.comments_html, options))
     }
 }
 
@@ -113,5 +116,27 @@ mod markdown_tests {
         let md = result.content_markdown_with(&opts);
         assert!(md.contains("- one"));
         assert!(md.contains("- two"));
+    }
+}
+
+#[cfg(all(test, feature = "markdown"))]
+mod compact_table_tests {
+    use super::ExtractResult;
+
+    #[test]
+    fn test_content_markdown_compacts_tables() {
+        let long = "word ".repeat(40);
+        let result = ExtractResult {
+            content_html: format!(
+                "<table><tr><th>Name</th><th>Note</th></tr><tr><td>a</td><td>{long}</td></tr></table>"
+            ),
+            ..Default::default()
+        };
+        let md = result.content_markdown();
+        assert!(
+            md.contains("| Name | Note |\n| --- | --- |\n| a | word word"),
+            "{md}"
+        );
+        assert!(!md.contains("----"), "{md}");
     }
 }
