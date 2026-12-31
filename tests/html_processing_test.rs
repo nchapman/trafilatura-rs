@@ -630,6 +630,17 @@ fn test_prune_selector_p_and_h1_keeps_h2() {
     );
 }
 
+/// Text directly following a pruned inline element is kept.
+#[test]
+fn test_prune_selector_keeps_text_after_pruned_element() {
+    let html = r#"<html><body><article><p>Before text here<sup class="r">[1]</sup> after text stays, and more<sup class="r">[2]</sup> tail end.</p></article></body></html>"#;
+    let result = extract(html, &prune_opts("sup.r")).expect("extraction should succeed");
+    assert_eq!(
+        "Before text here after text stays, and more tail end.",
+        result.content_text
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Test_External gaps
 // ---------------------------------------------------------------------------
