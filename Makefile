@@ -72,12 +72,6 @@ $(GENERATED_DIR)/js: cargo-build-wasm
 $(GENERATED_DIR)/cs: cargo-build
 	$(call require,$(CS_BINDGEN))
 	$(CS_BINDGEN) --library $(CDYLIB) --out-dir $@ --config $(UNIFFI_TOML)
-	@# Patch contract version: uniffi-bindgen-cs v0.10 emits contract 29 (uniffi 0.29)
-	@# but this project uses uniffi 0.31 (contract 30). The ABI is compatible
-	@# because we only use free functions and value types (no callback interfaces).
-	perl -i -pe 's/\bif \(29 != /if (30 != /; s/expected version `29`/expected version `30`/' $@/trafilatura.cs
-	@grep -q 'if (30 != ' $@/trafilatura.cs || \
-		(echo "ERROR: contract version patch failed — check uniffi-bindgen-cs version" && exit 1)
 
 # --- Swift ---
 

@@ -45,8 +45,8 @@ public class ExtractSimpleTest
     public void BasicExtraction()
     {
         var result = TrafilaturaMethods.ExtractSimple(TestFixtures.ArticleHtml);
-        Assert.Contains("first paragraph", result.contentText);
-        Assert.NotEmpty(result.contentText);
+        Assert.Contains("first paragraph", result.ContentText);
+        Assert.NotEmpty(result.ContentText);
     }
 }
 
@@ -58,23 +58,23 @@ public class ExtractTest
     {
         var a = TrafilaturaMethods.ExtractSimple(TestFixtures.ArticleHtml);
         var b = TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, TrafilaturaMethods.DefaultOptions());
-        Assert.Equal(a.contentText, b.contentText);
+        Assert.Equal(a.ContentText, b.ContentText);
     }
 
     [Fact]
     public void WithFocus()
     {
-        var opts = TrafilaturaMethods.DefaultOptions() with { focus = ExtractionFocus.FavorRecall };
+        var opts = TrafilaturaMethods.DefaultOptions() with { Focus = ExtractionFocus.FavorRecall };
         var result = TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, opts);
-        Assert.NotEmpty(result.contentText);
+        Assert.NotEmpty(result.ContentText);
     }
 
     [Fact]
     public void ExcludeComments()
     {
-        var opts = TrafilaturaMethods.DefaultOptions() with { excludeComments = true };
+        var opts = TrafilaturaMethods.DefaultOptions() with { ExcludeComments = true };
         var result = TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, opts);
-        Assert.Equal("", result.commentsText);
+        Assert.Equal("", result.CommentsText);
     }
 }
 
@@ -84,15 +84,15 @@ public class ValidationTest
     [Fact]
     public void ValidUrl()
     {
-        var opts = TrafilaturaMethods.DefaultOptions() with { originalUrl = "https://example.com/article" };
+        var opts = TrafilaturaMethods.DefaultOptions() with { OriginalUrl = "https://example.com/article" };
         var result = TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, opts);
-        Assert.NotEmpty(result.contentText);
+        Assert.NotEmpty(result.ContentText);
     }
 
     [Fact]
     public void InvalidUrlThrowsParseError()
     {
-        var opts = TrafilaturaMethods.DefaultOptions() with { originalUrl = "not a url" };
+        var opts = TrafilaturaMethods.DefaultOptions() with { OriginalUrl = "not a url" };
         Assert.Throws<TrafilaturaException.ParseException>(() =>
             TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, opts));
     }
@@ -100,7 +100,7 @@ public class ValidationTest
     [Fact]
     public void InvalidDateThrowsParseError()
     {
-        var opts = TrafilaturaMethods.DefaultOptions() with { htmlDateOverride = "01/01/2024" };
+        var opts = TrafilaturaMethods.DefaultOptions() with { HtmlDateOverride = "01/01/2024" };
         Assert.Throws<TrafilaturaException.ParseException>(() =>
             TrafilaturaMethods.Extract(TestFixtures.ArticleHtml, opts));
     }
@@ -113,7 +113,7 @@ public class MetadataTest
     public void MetadataExtraction()
     {
         var result = TrafilaturaMethods.ExtractSimple(TestFixtures.ArticleHtml);
-        Assert.Equal("Test Article Title", result.metadata.title);
+        Assert.Equal("Test Article Title", result.Metadata.Title);
     }
 }
 
@@ -124,8 +124,8 @@ public class HtmlOutputTest
     public void ContentHtmlPresent()
     {
         var result = TrafilaturaMethods.ExtractSimple(TestFixtures.ArticleHtml);
-        Assert.NotEmpty(result.contentHtml);
-        Assert.Contains("<", result.contentHtml);
+        Assert.NotEmpty(result.ContentHtml);
+        Assert.Contains("<", result.ContentHtml);
     }
 }
 
@@ -148,20 +148,20 @@ public class DefaultOptionsTest
     public void DefaultOptionValues()
     {
         var opts = TrafilaturaMethods.DefaultOptions();
-        Assert.Null(opts.originalUrl);
-        Assert.Null(opts.targetLanguage);
-        Assert.False(opts.enableFallback);
-        Assert.Equal(ExtractionFocus.Balanced, opts.focus);
-        Assert.False(opts.excludeComments);
-        Assert.False(opts.excludeTables);
-        Assert.False(opts.includeImages);
-        Assert.False(opts.includeLinks);
-        Assert.False(opts.deduplicate);
-        Assert.False(opts.requireEssentialMetadata);
-        Assert.Null(opts.maxTreeSize);
-        Assert.Null(opts.pruneSelector);
-        Assert.Equal(HtmlDateMode.Automatic, opts.htmlDateMode);
-        Assert.Null(opts.htmlDateOverride);
+        Assert.Null(opts.OriginalUrl);
+        Assert.Null(opts.TargetLanguage);
+        Assert.False(opts.EnableFallback);
+        Assert.Equal(ExtractionFocus.Balanced, opts.Focus);
+        Assert.False(opts.ExcludeComments);
+        Assert.False(opts.ExcludeTables);
+        Assert.False(opts.IncludeImages);
+        Assert.False(opts.IncludeLinks);
+        Assert.False(opts.Deduplicate);
+        Assert.False(opts.RequireEssentialMetadata);
+        Assert.Null(opts.MaxTreeSize);
+        Assert.Null(opts.PruneSelector);
+        Assert.Equal(HtmlDateMode.Automatic, opts.HtmlDateMode);
+        Assert.Null(opts.HtmlDateOverride);
     }
 }
 
@@ -171,9 +171,9 @@ public class DefaultConfigTest
     public void DefaultConfigValues()
     {
         var config = TrafilaturaMethods.DefaultConfig();
-        Assert.Equal(250, config.minExtractedSize);
-        Assert.Equal(1, config.minExtractedCommentSize);
-        Assert.Equal(1, config.minOutputSize);
-        Assert.Equal(1, config.minOutputCommentSize);
+        Assert.Equal(250, config.MinExtractedSize);
+        Assert.Equal(1, config.MinExtractedCommentSize);
+        Assert.Equal(1, config.MinOutputSize);
+        Assert.Equal(1, config.MinOutputCommentSize);
     }
 }

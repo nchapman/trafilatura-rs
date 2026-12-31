@@ -18,8 +18,8 @@ using Trafilatura;
 var html = "<html>...</html>";
 
 var result = Extractor.ExtractSimple(html);
-Console.WriteLine(result.contentText);       // Main article text
-Console.WriteLine(result.metadata.title);    // Page title
+Console.WriteLine(result.ContentText);       // Main article text
+Console.WriteLine(result.Metadata.Title);    // Page title
 ```
 
 ## API Reference
@@ -39,42 +39,42 @@ Console.WriteLine(result.metadata.title);    // Page title
 ```csharp
 var opts = Extractor.DefaultOptions() with {
     // Include links and images in HTML output
-    includeLinks = true,
-    includeImages = true,
+    IncludeLinks = true,
+    IncludeImages = true,
 
     // Extraction strategy
-    focus = ExtractionFocus.FavorRecall,       // Extract more (may include noise)
-    // focus = ExtractionFocus.FavorPrecision,  // Extract less but higher quality
-    // focus = ExtractionFocus.Balanced,         // Default
+    Focus = ExtractionFocus.FavorRecall,       // Extract more (may include noise)
+    // Focus = ExtractionFocus.FavorPrecision,  // Extract less but higher quality
+    // Focus = ExtractionFocus.Balanced,         // Default
 
     // Enable readability fallback for difficult pages
-    enableFallback = true,
+    EnableFallback = true,
 
     // Filter by language (ISO 639-1 code)
-    targetLanguage = "en",
+    TargetLanguage = "en",
 
     // Provide the source URL (improves metadata extraction)
-    originalUrl = "https://example.com/article",
+    OriginalUrl = "https://example.com/article",
 
     // Remove specific elements before extraction
-    pruneSelector = "aside, .sidebar, .ad",
+    PruneSelector = "aside, .sidebar, .ad",
 
     // Control comment extraction
-    excludeComments = true,
-    excludeTables = true,
+    ExcludeComments = true,
+    ExcludeTables = true,
 
     // Date extraction
-    htmlDateMode = HtmlDateMode.Extensive,  // Automatic, Fast, Extensive, Disabled
-    htmlDateOverride = "2024-01-15",        // ISO-8601 format (YYYY-MM-DD)
+    HtmlDateMode = HtmlDateMode.Extensive,  // Automatic, Fast, Extensive, Disabled
+    HtmlDateOverride = "2024-01-15",        // ISO-8601 format (YYYY-MM-DD)
 
     // Deduplication
-    deduplicate = true,
+    Deduplicate = true,
 
     // Require title + date + author or skip the page
-    requireEssentialMetadata = true,
+    RequireEssentialMetadata = true,
 
     // Limit DOM size (prevents slow extraction on huge pages)
-    maxTreeSize = 50000L,
+    MaxTreeSize = 50000L,
 };
 var result = Extractor.Extract(html, opts);
 ```
@@ -85,25 +85,25 @@ var result = Extractor.Extract(html, opts);
 var result = Extractor.ExtractSimple(html);
 
 // Content
-result.contentText       // Plain text of the main article
-result.contentHtml       // Cleaned HTML of the main article
-result.commentsText      // Plain text of user comments
-result.commentsHtml      // Cleaned HTML of user comments
+result.ContentText       // Plain text of the main article
+result.ContentHtml       // Cleaned HTML of the main article
+result.CommentsText      // Plain text of user comments
+result.CommentsHtml      // Cleaned HTML of user comments
 
 // Metadata
-result.metadata.title        // Page title
-result.metadata.author       // Author name
-result.metadata.date         // Publication date (YYYY-MM-DD string, or null)
-result.metadata.url          // Canonical URL
-result.metadata.hostname     // Domain name
-result.metadata.description  // Meta description
-result.metadata.sitename     // Site name
-result.metadata.categories   // List<string>
-result.metadata.tags         // List<string>
-result.metadata.language     // Detected language
-result.metadata.image        // Featured image URL
-result.metadata.license      // Content license
-result.metadata.pageType     // Page type (e.g. "article")
+result.Metadata.Title        // Page title
+result.Metadata.Author       // Author name
+result.Metadata.Date         // Publication date (YYYY-MM-DD string, or null)
+result.Metadata.Url          // Canonical URL
+result.Metadata.Hostname     // Domain name
+result.Metadata.Description  // Meta description
+result.Metadata.Sitename     // Site name
+result.Metadata.Categories   // string[]
+result.Metadata.Tags         // string[]
+result.Metadata.Language     // Detected language
+result.Metadata.Image        // Featured image URL
+result.Metadata.License      // Content license
+result.Metadata.PageType     // Page type (e.g. "article")
 ```
 
 ### Readable Document
@@ -128,13 +128,13 @@ try {
 } catch (TrafilaturaException.InsufficientContent e) {
     // Not enough content found
 } catch (TrafilaturaException.LanguageMismatch e) {
-    // Content language doesn't match targetLanguage
+    // Content language doesn't match TargetLanguage
 } catch (TrafilaturaException.DuplicateContent e) {
-    // Content was flagged as duplicate (when deduplicate is on)
+    // Content was flagged as duplicate (when Deduplicate is on)
 } catch (TrafilaturaException.MissingMetadata e) {
-    // Required metadata not found (when requireEssentialMetadata is on)
+    // Required metadata not found (when RequireEssentialMetadata is on)
 } catch (TrafilaturaException.TreeTooLarge e) {
-    // DOM exceeded maxTreeSize limit
+    // DOM exceeded MaxTreeSize limit
 } catch (TrafilaturaException e) {
     Console.WriteLine($"Extraction failed: {e.Message}");
 }
@@ -146,11 +146,11 @@ Fine-tune minimum content thresholds:
 
 ```csharp
 var opts = Extractor.DefaultOptions() with {
-    config = Extractor.DefaultConfig() with {
-        minExtractedSize = 250,          // Min characters for main content (default: 250)
-        minExtractedCommentSize = 1,     // Min characters for comments (default: 1)
-        minOutputSize = 1,               // Min output characters (default: 1)
-        minOutputCommentSize = 1         // Min output comment characters (default: 1)
+    Config = Extractor.DefaultConfig() with {
+        MinExtractedSize = 250,          // Min characters for main content (default: 250)
+        MinExtractedCommentSize = 1,     // Min characters for comments (default: 1)
+        MinOutputSize = 1,               // Min output characters (default: 1)
+        MinOutputCommentSize = 1         // Min output comment characters (default: 1)
     }
 };
 ```
