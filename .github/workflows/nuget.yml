@@ -106,14 +106,12 @@ jobs:
 
       # Use the linux-x64 native lib from the matrix build for uniffi-bindgen-cs
       - name: Install uniffi-bindgen-cs
-        run: cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.10.0+v0.29.4
+        run: cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.1+v0.32.2
 
       - name: Generate C# bindings
         run: |
           uniffi-bindgen-cs --library nuget/runtimes/linux-x64/native/libtrafilatura_uniffi.so \
             --out-dir uniffi/generated/cs --config uniffi/uniffi.toml
-          perl -i -pe 's/\bif \(29 != /if (30 != /; s/expected version `29`/expected version `30`/' \
-            uniffi/generated/cs/trafilatura.cs
 
       # Copy bindings and patch visibility (internal → public) for NuGet consumers
       - name: Prepare bindings for NuGet

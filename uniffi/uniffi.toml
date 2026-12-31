@@ -1,14 +1,18 @@
-[bindings.swift]
+# Passed to every generator via --config. The uniffi CLI (Swift, Kotlin, Ruby)
+# expects per-language options under [defaults.bindings.*], while the Dart and
+# C# generators read [bindings.*] directly.
+
+[defaults.bindings.swift]
 module_name = "Trafilatura"
 ffi_module_name = "TrafilaturaFFI"
 ffi_module_filename = "TrafilaturaFFI"
 cdylib_name = "trafilatura_uniffi"
 
-[bindings.kotlin]
+[defaults.bindings.kotlin]
 package_name = "trafilatura"
 cdylib_name = "trafilatura_uniffi"
 
-[bindings.ruby]
+[defaults.bindings.ruby]
 cdylib_name = "trafilatura_uniffi"
 
 [bindings.dart]
