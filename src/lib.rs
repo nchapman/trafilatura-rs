@@ -188,7 +188,7 @@ pub fn extract_document(doc: Document, opts: &Options) -> Result<ExtractResult, 
         let root = doc.root();
         let to_remove = doc.query_selector_all(root, sel);
         for id in to_remove.into_iter().rev() {
-            doc.remove(id, false);
+            doc.remove(id, true);
         }
     }
 
