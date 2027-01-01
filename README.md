@@ -17,7 +17,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-trafilatura = "0.3"
+trafilatura = "0.7"
 ```
 
 ### Library
@@ -55,7 +55,7 @@ Enable the `markdown` feature to convert extracted content to Markdown:
 
 ```toml
 [dependencies]
-trafilatura = { version = "0.4", features = ["markdown"] }
+trafilatura = { version = "0.7", features = ["markdown"] }
 ```
 
 ```rust
@@ -120,7 +120,7 @@ make test-js         # JS/TS only (Vitest, WASM)
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/nchapman/trafilatura-swift", from: "0.3.5"),
+.package(url: "https://github.com/nchapman/trafilatura-swift", from: "0.7.0"),
 ```
 
 ```swift
@@ -134,7 +134,7 @@ print(result.contentText, result.metadata.title)
 
 ```kotlin
 // build.gradle.kts
-implementation("io.github.nchapman:trafilatura:0.3.5")
+implementation("io.github.nchapman:trafilatura:0.7.0")
 ```
 
 ```kotlin
