@@ -5,10 +5,6 @@
 //! conversion (`list`, `item`, ...). Where XPath tests `@id|@class`, only the
 //! attribute that comes first in the source counts, see [`first_of`].
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
 use crate::etree::{Id, Tag, TagSet, Tree};
 
 pub(crate) type Rule = fn(&Tree, Id) -> bool;
@@ -21,10 +17,13 @@ pub(crate) fn select(tree: &Tree, top: Id, rule: Rule) -> impl Iterator<Item = I
 
 macro_rules! regex {
     ($name:ident, $($part:expr),+ $(,)?) => {
-        static $name: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(concat!($($part),+)).expect("valid regex"));
+        static $name: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(concat!($($part),+)).expect("valid regex")
+        });
     };
 }
+
+pub(crate) use regex;
 
 const CONTENT_TAGS: TagSet = TagSet::of(&[Tag::Article, Tag::Div, Tag::Main, Tag::Section]);
 const BLOCK_TAGS: TagSet = TagSet::of(&[
@@ -38,7 +37,7 @@ const BLOCK_TAGS: TagSet = TagSet::of(&[
 const COMMENT_TAGS: TagSet = TagSet::of(&[Tag::Div, Tag::List, Tag::Section]);
 
 /// Attribute value, empty if missing.
-fn attr<'a>(tree: &'a Tree, id: Id, name: &str) -> &'a str {
+pub(crate) fn attr<'a>(tree: &'a Tree, id: Id, name: &str) -> &'a str {
     tree.attr(id, name).unwrap_or("")
 }
 

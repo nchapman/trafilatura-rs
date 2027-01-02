@@ -2,9 +2,10 @@
 
 use whatlang::Lang;
 
-use crate::dom::{Document, NodeId};
+use crate::dom::Document;
+use crate::etree::{Tag, TagSet, Tree};
 use crate::options::Options;
-use crate::utils::regex_patterns::HTML_LANG;
+use crate::xpaths::regex;
 
 /// Maps a whatlang ISO 639-3 code to ISO 639-1 (2-letter) code.
 /// The whatlang crate only provides 3-letter codes; the Go version returns 2-letter.
@@ -111,70 +112,45 @@ pub(crate) fn language_classifier(content_text: &str, comments_text: &str) -> St
 /// Checks HTML meta elements and the `<html lang>` attribute to determine
 /// whether the document's language matches `opts.target_language`.
 /// Returns `true` if the language matches or cannot be determined.
-///
-/// Port of `checkHtmlLanguage`.
 pub fn check_html_language(doc: &Document, opts: &Options, strict: bool) -> bool {
-    let target = match opts.target_language.as_deref() {
-        Some(t) if !t.is_empty() => t,
-        _ => return true,
-    };
-
-    // Find the <html> element to check the lang attribute.
-    let html_node = find_html_node(doc);
-
-    // Check HTTP Content-Language and og:locale meta tags.
-    let meta_selectors = [
-        r#"meta[http-equiv="content-language"][content]"#,
-        r#"meta[property="og:locale"][content]"#,
-    ];
-
-    for selector in &meta_selectors {
-        let meta_nodes = doc.query_selector_all(doc.root(), selector);
-        if meta_nodes.is_empty() {
-            continue;
-        }
-
-        for meta_id in &meta_nodes {
-            if let Some(content) = doc.get_attribute(*meta_id, "content") {
-                for lang in HTML_LANG.find_iter(&content) {
-                    if lang.as_str().to_lowercase() == target {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        tracing::warn!("html language detection in meta failed");
-        return false;
-    }
-
-    // HTML lang attribute: sometimes a wrong indicator, only used in strict mode.
-    if strict {
-        if let Some(html_id) = html_node {
-            if let Some(lang_attr) = doc.get_attribute(html_id, "lang") {
-                for lang in HTML_LANG.find_iter(&lang_attr) {
-                    if lang.as_str().to_lowercase() == target {
-                        return true;
-                    }
-                }
-                tracing::warn!("html language detection failed");
-                return false;
-            }
-        }
-    }
-
-    tracing::warn!("no html language elements found");
-    true
+    matches_language(&Tree::from_document(doc), opts, strict)
 }
 
-/// Finds the `<html>` element node starting from the document root.
-fn find_html_node(doc: &Document) -> Option<NodeId> {
-    let root = doc.root();
-    // The root is a Document node (not an Element), so we use children()
-    // to iterate its element children and find the <html> element directly.
-    doc.children(root)
-        .into_iter()
-        .find(|&child| doc.tag_name(child) == "html")
+/// Whether a declaration such as "de-DE, en" names the language.
+fn names_language(declared: &str, target: &str) -> bool {
+    regex!(CODE, "[a-z]{2}");
+    CODE.find_iter(&declared.to_lowercase())
+        .any(|code| code.as_str() == target)
+}
+
+/// [`check_html_language`] for a [`Tree`].
+pub(crate) fn matches_language(tree: &Tree, opts: &Options, strict: bool) -> bool {
+    let Some(target) = opts.target_language.as_deref().filter(|t| !t.is_empty()) else {
+        return true;
+    };
+    let declared = |tag, name: &str, value: &str, content| -> Vec<&str> {
+        tree.iter(tree.root(), TagSet::of(&[tag]))
+            .filter(|&id| name.is_empty() || tree.attr(id, name) == Some(value))
+            .filter_map(|id| tree.attr(id, content))
+            .collect()
+    };
+    for (name, value) in [
+        ("http-equiv", "content-language"),
+        ("property", "og:locale"),
+    ] {
+        let found = declared(Tag::Meta, name, value, "content");
+        if !found.is_empty() {
+            return found.iter().any(|found| names_language(found, target));
+        }
+    }
+    // the attribute is sometimes wrong
+    if strict {
+        let found = declared(Tag::Html, "", "", "lang");
+        if !found.is_empty() {
+            return found.iter().any(|found| names_language(found, target));
+        }
+    }
+    true
 }
 
 #[cfg(test)]

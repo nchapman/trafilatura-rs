@@ -12,9 +12,9 @@ use super::text::{
     self, content_length, end_mark, filled, is_unwanted, start_mark, trim_opt, trimmed_length,
     MARKED_TAGS,
 };
-use super::url;
 use crate::etree::{Id, Tag, TagSet, Tree};
 use crate::options::{ExtractionFocus, Options};
+use crate::urls;
 use crate::utils::lru::LruCache;
 use crate::xpaths::{self, Rule};
 
@@ -171,7 +171,7 @@ pub(crate) fn image_attributes(
     let mut src = image_src(tree, id)?;
     if !src.starts_with("http") {
         src = match ctx.base_url {
-            Some(base) => url::join(base, &src).unwrap_or(src),
+            Some(base) => urls::join(base, &src).unwrap_or(src),
             None if src.starts_with("//") => format!("http:{src}"),
             None => src,
         };
@@ -539,7 +539,7 @@ fn convert_links(tree: &mut Tree, ctx: &Context) {
             let target = tree.attr(link, "href").filter(|href| !href.is_empty());
             let target = target.map(|href| {
                 ctx.base_url
-                    .and_then(|base| url::fix_relative(base, href))
+                    .and_then(|base| urls::fix_relative(base, href))
                     .filter(|url| !url.is_empty())
                     .unwrap_or_else(|| href.to_string())
             });

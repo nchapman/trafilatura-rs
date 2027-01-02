@@ -10,7 +10,6 @@ pub(crate) mod processing;
 mod readability;
 pub(crate) mod sequence;
 pub(crate) mod text;
-pub(crate) mod url;
 
 use crate::etree::{Id, Tree};
 

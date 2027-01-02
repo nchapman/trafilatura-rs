@@ -107,7 +107,7 @@ fn main() {
 
     if cli.verbose {
         tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::DEBUG)
+            .with_max_level(tracing_subscriber::filter::LevelFilter::DEBUG)
             .with_writer(std::io::stderr)
             .init();
     }

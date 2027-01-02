@@ -5,12 +5,15 @@
 //! does, and avoids building the page twice.
 
 use std::borrow::Cow;
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::sync::LazyLock;
 
-use html5ever::tendril::TendrilSink;
-use html5ever::tree_builder::{ElementFlags, NodeOrText, QuirksMode, TreeBuilderOpts, TreeSink};
-use html5ever::{Attribute, ParseOpts, QualName};
+use html5ever::buffer_queue::BufferQueue;
+use html5ever::tokenizer::{TagKind, Token, TokenSink, TokenSinkResult, Tokenizer};
+use html5ever::tree_builder::{
+    ElementFlags, NodeOrText, QuirksMode, TreeBuilder, TreeBuilderOpts, TreeSink,
+};
+use html5ever::{local_name, Attribute, QualName, TokenizerResult};
 use regex::{Captures, Regex};
 use tendril::StrTendril;
 
@@ -68,15 +71,24 @@ impl Tree {
     }
 
     fn parse_with(html: &str, scripting_enabled: bool) -> Tree {
-        let opts = ParseOpts {
-            tree_builder: TreeBuilderOpts {
-                scripting_enabled,
-                ..Default::default()
-            },
+        let opts = TreeBuilderOpts {
+            scripting_enabled,
             ..Default::default()
         };
         let html = remove_invalid_xml(html);
-        html5ever::parse_document(Sink::new(html.len()), opts).one(&*html)
+        let builder = HeadKeeper {
+            builder: TreeBuilder::new(Sink::new(html.len()), opts),
+            is_active: !scripting_enabled,
+            in_noscript: Cell::new(false),
+            in_style: Cell::new(false),
+        };
+        let tokenizer = Tokenizer::new(builder, Default::default());
+        let input = BufferQueue::default();
+        input.push_back(StrTendril::from(&*html));
+        // stops at scripts, which are not run
+        while !matches!(tokenizer.feed(&input), TokenizerResult::Done) {}
+        tokenizer.end();
+        tokenizer.sink.builder.sink.finish()
     }
 
     /// Moves elements nested deeper than `MAX_TREE_DEPTH` up to that depth, so
@@ -122,6 +134,71 @@ impl Tree {
     }
 }
 
+/// Keeps the head open when a `<noscript>` in it has content for the body.
+///
+/// Tracking pixels are often placed there. They end the head by the HTML
+/// standard, so that the metadata after them would be in the body, but not in
+/// lxml. They are of no use here and left out.
+struct HeadKeeper {
+    builder: TreeBuilder<Id, Sink>,
+    is_active: bool,
+    in_noscript: Cell<bool>,
+    /// Whether a `<style>` in the `<noscript>` is open.
+    in_style: Cell<bool>,
+}
+
+impl HeadKeeper {
+    /// Whether the token is left out. Also notices the end of the element.
+    fn is_misplaced(&self, token: &Token) -> bool {
+        let tag = match token {
+            Token::TagToken(tag) => tag,
+            Token::CharacterTokens(_) => return !self.in_style.get(),
+            _ => return false,
+        };
+        let is_start = tag.kind == TagKind::StartTag;
+        match tag.name {
+            local_name!("style") => self.in_style.set(is_start),
+            local_name!("link") | local_name!("meta") if is_start => {}
+            local_name!("body") if is_start => self.in_noscript.set(false),
+            local_name!("noscript") | local_name!("head") if !is_start => {
+                self.in_noscript.set(false);
+            }
+            _ => return true,
+        }
+        false
+    }
+}
+
+impl TokenSink for HeadKeeper {
+    type Handle = Id;
+
+    fn process_token(&self, token: Token, line: u64) -> TokenSinkResult<Id> {
+        if self.in_noscript.get() {
+            if self.is_misplaced(&token) {
+                return TokenSinkResult::Continue;
+            }
+            return self.builder.process_token(token, line);
+        }
+        let opens_noscript = self.is_active
+            && matches!(&token, Token::TagToken(tag)
+                if tag.name == local_name!("noscript") && tag.kind == TagKind::StartTag);
+        let result = self.builder.process_token(token, line);
+        if opens_noscript && self.builder.sink.is_last_in_head() {
+            self.in_noscript.set(true);
+        }
+        result
+    }
+
+    fn end(&self) {
+        self.builder.end();
+    }
+
+    fn adjusted_current_node_present_but_not_in_html_namespace(&self) -> bool {
+        self.builder
+            .adjusted_current_node_present_but_not_in_html_namespace()
+    }
+}
+
 struct Sink {
     tree: RefCell<Tree>,
     /// Qualified names by element, needed by the parser only.
@@ -139,6 +216,16 @@ impl Sink {
             tree: RefCell::new(tree),
             names: RefCell::new(vec![unnamed.clone(), unnamed]),
         }
+    }
+}
+
+impl Sink {
+    /// Whether the element created last is a child of the head.
+    fn is_last_in_head(&self) -> bool {
+        let last = Id(self.names.borrow().len() as u32 - 1);
+        let tree = self.tree.borrow();
+        let parent = tree.parent(last);
+        parent.is_some_and(|parent| tree.tag(parent) == Tag::Head)
     }
 }
 
@@ -348,5 +435,25 @@ mod tests {
         let tree = Tree::parse("<body><noscript><img src=x></noscript>");
         let images = tree.iter(tree.root(), TagSet::of(&[Tag::Img])).count();
         assert_eq!(images, 1);
+    }
+
+    #[test]
+    fn noscript_does_not_end_the_head() {
+        for content in [
+            "<img src=x>",
+            "<div>text<iframe></iframe></div>",
+            "text<style>a{}</style><link rel=x>",
+            "<br></br>",
+            "<style>a{}</style>text",
+        ] {
+            let html = format!("<head><noscript>{content}</noscript><meta name=a></head><p>b");
+            let tree = Tree::parse(&html);
+            let meta = tree.find(tree.root(), Tag::Meta).unwrap();
+            let parent = tree.parent(meta).unwrap();
+            assert_eq!(tree.tag(parent), Tag::Head, "{content}");
+        }
+        // never closed
+        let tree = Tree::parse("<head><noscript><img></head><body><p>text");
+        assert!(tree.find(tree.root(), Tag::P).is_some());
     }
 }

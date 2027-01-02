@@ -80,8 +80,8 @@ pub(crate) mod extraction;
 pub mod metadata;
 pub mod options;
 pub mod result;
-pub(crate) mod selector;
 pub(crate) mod settings;
+pub(crate) mod urls;
 pub mod utils;
 pub(crate) mod xpaths;
 
@@ -103,9 +103,9 @@ use crate::extraction::{
     processing::Context,
     sequence,
     text::length,
-    url::document_base,
 };
-use crate::utils::language::{check_html_language, language_classifier};
+use crate::urls::document_base;
+use crate::utils::language::{language_classifier, matches_language};
 
 /// Parse an HTML string and extract its main readable content.
 ///
@@ -131,10 +131,7 @@ use crate::utils::language::{check_html_language, language_classifier};
 /// assert_eq!(result.content_text, "Hello world");
 /// ```
 pub fn extract(html: &str, opts: &Options) -> Result<ExtractResult, TrafilaturaError> {
-    let doc = Document::parse(html);
-    // a pruned page has to come from the document the selector applies to
-    let tree = opts.prune_selector.is_none().then(|| Tree::parse(html));
-    extract_parsed(doc, tree, opts)
+    extract_parsed(Tree::parse(html), opts, || Document::parse(html))
 }
 
 /// Extract readable content from an already-parsed [`Document`](dom::Document).
@@ -142,23 +139,24 @@ pub fn extract(html: &str, opts: &Options) -> Result<ExtractResult, TrafilaturaE
 /// Use this when you have a pre-parsed DOM (e.g., from [`dom::Document::parse`])
 /// and want to avoid re-parsing. The extraction pipeline is the same as [`extract`].
 pub fn extract_document(doc: Document, opts: &Options) -> Result<ExtractResult, TrafilaturaError> {
-    extract_parsed(doc, None, opts)
+    extract_parsed(Tree::from_document(&doc), opts, || doc)
 }
 
+/// `document` gives the page in the form that selectors apply to.
 fn extract_parsed(
-    mut doc: Document,
-    tree: Option<Tree>,
+    mut tree: Tree,
     opts: &Options,
+    document: impl FnOnce() -> Document,
 ) -> Result<ExtractResult, TrafilaturaError> {
     // cheap check before the extraction
-    if opts.target_language.is_some() && !check_html_language(&doc, opts, false) {
+    if opts.target_language.is_some() && !matches_language(&tree, opts, false) {
         return Err(TrafilaturaError::LanguageMismatch {
             expected: opts.target_language.clone().unwrap_or_default(),
             got: String::new(),
         });
     }
 
-    let mut meta = metadata::extract_metadata(&doc, opts);
+    let mut meta = metadata::read_metadata(&tree, opts);
     if opts.has_essential_metadata {
         let missing = [
             ("title", meta.title.is_empty()),
@@ -171,6 +169,7 @@ fn extract_parsed(
     }
 
     if let Some(selector) = &opts.prune_selector {
+        let mut doc = document();
         for id in doc
             .query_selector_all(doc.root(), selector)
             .into_iter()
@@ -178,9 +177,8 @@ fn extract_parsed(
         {
             doc.remove(id, true);
         }
+        tree = Tree::from_document(&doc);
     }
-    let tree = tree.unwrap_or_else(|| Tree::from_document(&doc));
-    drop(doc);
 
     let page_url = opts.original_url.as_ref().map(url::Url::as_str);
     let page_url = page_url.or(Some(meta.url.as_str()).filter(|url| !url.is_empty()));

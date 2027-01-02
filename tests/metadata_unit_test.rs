@@ -662,10 +662,10 @@ fn test_metadata_meta_images() {
         get_metadata_with_opts(html, make_opts()).image
     );
 
-    // Relative URL resolved against original_url
+    // A plain file name with a dot may be a host and is left alone
     let html = r#"<html><head><meta property="og:image:url" content="example.jpg"></html>"#;
     assert_eq!(
-        "http://example.org/example.jpg",
+        "example.jpg",
         get_metadata_with_opts(html, make_opts()).image
     );
 
@@ -683,11 +683,11 @@ fn test_metadata_meta_images() {
         get_metadata_with_opts(html, make_opts()).image
     );
 
-    // twitter:image:src relative URL
+    // twitter:image:src with a plain file name
     let html =
         r#"<html><head><meta property="twitter:image:src" content="example-twitter.jpg"></html>"#;
     assert_eq!(
-        "http://example.org/example-twitter.jpg",
+        "example-twitter.jpg",
         get_metadata_with_opts(html, make_opts()).image
     );
 
@@ -721,7 +721,7 @@ fn test_metadata_meta_tags() {
     assert_eq!("My first site", metadata.sitename);
     assert_eq!("https://example.org/test", metadata.url);
     assert_eq!("Creative Commons", metadata.license);
-    assert_eq!("Open Graph Type", metadata.page_type);
+    assert_eq!("open graph type", metadata.page_type);
 
     // Dublin Core meta tags
     let html = r#"<html><head>

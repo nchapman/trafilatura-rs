@@ -1,6 +1,11 @@
 //! Link resolution with the semantics of Python's `urllib.parse`, which
 //! unlike the `url` crate leaves the spelling of URLs alone.
 
+mod clean;
+mod hosts;
+
+pub(crate) use clean::{base_url, domain, is_valid_url, normalize_valid};
+
 use crate::etree::{Tag, TagSet, Tree};
 
 #[derive(Debug, Clone, Default)]

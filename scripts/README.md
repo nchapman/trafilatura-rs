@@ -97,3 +97,11 @@ python3 -m venv .venv-parity
 .venv-parity/bin/pip install -r scripts/parity/requirements.txt
 .venv-parity/bin/python scripts/parity/generate_reference.py
 ```
+
+The same environment generates the tables in `src/metadata/data` (public
+suffixes from courlan, month and day names from dateparser). Run this when
+the pinned versions change:
+
+```sh
+.venv-parity/bin/python scripts/parity/generate_tables.py
+```

@@ -422,6 +422,13 @@ impl Tree {
         None
     }
 
+    /// Next element in document order that is not a descendant.
+    pub(crate) fn after(&self, id: Id) -> Option<Id> {
+        std::iter::once(id)
+            .chain(self.ancestors(id))
+            .find_map(|node| self.next(node))
+    }
+
     /// The element and its descendants with one of the tags, in document order.
     pub(crate) fn iter(&self, top: Id, tags: TagSet) -> impl Iterator<Item = Id> + '_ {
         std::iter::successors(Some(top), move |&id| self.following(top, id))

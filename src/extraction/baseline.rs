@@ -79,6 +79,11 @@ fn spaced_text(tree: &Tree, top: Id, skip: &dyn Fn(Id) -> bool) -> String {
     trim_plain(&out)
 }
 
+/// Text of an element with spaces at block boundaries.
+pub(crate) fn block_text(tree: &Tree, id: Id) -> String {
+    spaced_text(tree, id, &|_| false)
+}
+
 fn append_spaced(tree: &Tree, id: Id, skip: &dyn Fn(Id) -> bool, out: &mut String) {
     let is_block = BLOCKS.contains(tree.tag(id));
     if is_block {
@@ -144,7 +149,7 @@ fn starts_as_page(html: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Items of an array, or the value itself.
-fn as_list(value: Option<&Value>) -> &[Value] {
+pub(crate) fn as_list(value: Option<&Value>) -> &[Value] {
     match value {
         None | Some(Value::Null) => &[],
         Some(Value::Array(items)) => items,
@@ -153,7 +158,7 @@ fn as_list(value: Option<&Value>) -> &[Value] {
 }
 
 /// Parses JSON that may have raw control characters in its strings.
-fn parse_json(source: &str) -> Option<Value> {
+pub(crate) fn parse_json(source: &str) -> Option<Value> {
     if let Ok(value) = serde_json::from_str(source) {
         return Some(value);
     }
