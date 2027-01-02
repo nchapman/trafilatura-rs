@@ -21,7 +21,7 @@ comparable:
 ### Rust
 
 ```sh
-cargo bench --bench extraction -- single_document
+cargo bench --bench extraction -- 'single_document|corpus'
 ```
 
 ### Go
@@ -34,15 +34,24 @@ go run /path/to/trafilatura-rs/scripts/bench_go.go \
 ```
 
 Without `-corpus` only the single-document benchmarks run; add
-`-corpus <entries.json>` for the 960-doc corpus throughput pass too.
+`-corpus <entries.json>` for the corpus pass too. Like the Rust benchmark, it
+skips the 26 entries that are not UTF-8, which leaves 934.
 The `-single <file>` / `-single-n <N>` / `-no-fallback` flags benchmark one
 file with mean timing instead.
 
 ### Python
 
 ```sh
-python3 scripts/bench_speed.py            # add --testfiles DIR / --n-factor 0.5
+python3 scripts/bench_speed.py            # add --corpus comparison-data/entries.json
 ```
+
+Metadata is included, because the Rust and Go versions always extract it.
+
+### How the README numbers are made
+
+On an idle machine, one implementation at a time: start three runs at once
+without pinning them to cores, and take the median of the three. Use the
+latest releases and name the versions and the machine next to the table.
 
 ## Quality (960-entry corpus)
 

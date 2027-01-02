@@ -5,7 +5,7 @@
 //   go run /path/to/this/bench_go.go -corpus /path/to/trafilatura-rs/comparison-data/entries.json \
 //       -testfiles /path/to/trafilatura-rs/test-files
 //
-// Runs the same 960-entry corpus through go-trafilatura and reports timing.
+// Runs the same corpus through go-trafilatura and reports timing.
 
 package main
 
@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	trafilatura "github.com/markusmobius/go-trafilatura/v2"
 )
@@ -113,7 +114,8 @@ func main() {
 		var corpus []string
 		var totalBytes int64
 		for _, e := range entries {
-			if html, ok := loadHTML(e.File, *testFilesDir); ok {
+			// the Rust benchmark reads strings, so it skips these too
+			if html, ok := loadHTML(e.File, *testFilesDir); ok && utf8.ValidString(html) {
 				corpus = append(corpus, html)
 				totalBytes += int64(len(html))
 			}
@@ -163,9 +165,9 @@ func main() {
 		label string
 		file  string
 	}{
-		{"small  (6KB)", "die-partei.net.luebeck.html"},
-		{"medium (85KB)", "zeit.de.zugverkehr.html"},
-		{"large  (382KB)", "reuters.com.parasite.html"},
+		{"small  (12KB)", "die-partei.net.luebeck.html"},
+		{"medium (185KB)", "zeit.de.zugverkehr.html"},
+		{"large  (383KB)", "reuters.com.parasite.html"},
 		{"xlarge (906KB)", "pcgamer.com.skyrim.html"},
 	}
 

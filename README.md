@@ -199,10 +199,13 @@ Extraction time per document, Rust vs Go ([go-trafilatura](https://github.com/ma
 
 | Document | Rust | Go | Python |
 |----------|-----:|---:|-------:|
-| small (6 KB) | 187 µs | 904 µs | 1.09 ms |
-| medium (85 KB) | 1.59 ms | 4.87 ms | 4.24 ms |
-| large (382 KB) | 1.01 ms | 4.84 ms | 3.06 ms |
-| xlarge (906 KB) | 3.19 ms | 12.6 ms | 8.95 ms |
+| small (12 KB) | 0.25 ms | 1.06 ms | 2.24 ms |
+| medium (185 KB) | 2.12 ms | 6.13 ms | 7.43 ms |
+| large (383 KB) | 1.24 ms | 6.02 ms | 4.98 ms |
+| xlarge (906 KB) | 3.84 ms | 16.7 ms | 12.7 ms |
+| corpus (934 pages) | 1.86 s | 8.18 s | 12.95 s |
+
+Medians of three simultaneous runs on an otherwise idle AMD Ryzen 9 7950X3D (Linux): this crate built with Rust 1.99, go-trafilatura v2.2.6 with Go 1.27.5, and Python trafilatura 2.4.0 with Python 3.15.3. All three extract text and metadata; Python ran without its optional language detector `py3langid`.
 
 ### Extraction quality
 
@@ -215,8 +218,6 @@ Evaluated on a 960-entry dataset (strings expected to be present/absent in extra
 | Go go-trafilatura v2.2.6 | 0.916 | 0.917 | 0.916 | 0.916 |
 
 All three implementations produce near-identical quality scores. Minor differences between Rust and Python stem from the HTML parsers.
-
-Measured on Apple M4 Max, Rust 1.101, go-trafilatura v2.2.6, Python trafilatura 2.4.0, macOS 27.3.
 
 Reproduce:
 
