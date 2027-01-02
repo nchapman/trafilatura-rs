@@ -1,0 +1,82 @@
+{
+  "comments": [
+    964,
+    9625
+  ],
+  "meta:author": [
+    897,
+    9109
+  ],
+  "meta:categories": [
+    916,
+    9152
+  ],
+  "meta:date": [
+    852,
+    8377
+  ],
+  "meta:description": [
+    999,
+    9944
+  ],
+  "meta:hostname": [
+    327,
+    3215
+  ],
+  "meta:image": [
+    983,
+    9665
+  ],
+  "meta:license": [
+    1017,
+    10000
+  ],
+  "meta:pagetype": [
+    978,
+    9616
+  ],
+  "meta:sitename": [
+    855,
+    8913
+  ],
+  "meta:tags": [
+    916,
+    9325
+  ],
+  "meta:title": [
+    789,
+    9485
+  ],
+  "meta:url": [
+    984,
+    9675
+  ],
+  "text:default": [
+    426,
+    9543
+  ],
+  "text:fast": [
+    447,
+    9629
+  ],
+  "text:formatting": [
+    430,
+    9541
+  ],
+  "text:links": [
+    182,
+    9381
+  ],
+  "text:no_tables": [
+    437,
+    9567
+  ],
+  "text:precision": [
+    421,
+    9466
+  ],
+  "text:recall": [
+    407,
+    9560
+  ]
+}

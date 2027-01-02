@@ -75,3 +75,25 @@ python3 scripts/compare_python.py          # scores on stderr
   output, for drilling into quality differences.
 - `convert_comparison_data` — rebuilds `comparison-data/` from
   go-trafilatura's `comparisonData` dump.
+
+## Parity with Python trafilatura
+
+Python trafilatura is the reference for this crate's behavior.
+`comparison-data/python_reference.jsonl.gz` holds its output for every UTF-8
+fixture, and `tests/parity_test.rs` fails if we match it less often than
+`comparison-data/parity_floor.json` records.
+
+```sh
+cargo test --test parity_test -- --nocapture                # print scores
+PARITY_REPORT=/tmp/parity cargo test --test parity_test     # write mismatching texts
+PARITY_UPDATE=1 cargo test --test parity_test               # raise the floor
+```
+
+Regenerate the reference only when fixtures, variants or the pinned Python
+version change:
+
+```sh
+python3 -m venv .venv-parity
+.venv-parity/bin/pip install -r scripts/parity/requirements.txt
+.venv-parity/bin/python scripts/parity/generate_reference.py
+```

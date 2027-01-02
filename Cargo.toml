@@ -9,7 +9,7 @@ readme = "README.md"
 repository = "https://github.com/nchapman/trafilatura-rs"
 keywords = ["trafilatura", "extraction", "html", "scraping", "content"]
 categories = ["parser-implementations", "text-processing", "web-programming"]
-exclude = ["test-files/", "benches/", "scripts/", "CLAUDE.md", "PLAN.md", "AGENTS.md"]
+exclude = ["test-files/", "comparison-data/", "benches/", "scripts/", "CLAUDE.md", "PLAN.md", "AGENTS.md"]
 
 [lib]
 name = "trafilatura"
@@ -47,9 +47,15 @@ whatlang = "0.18"
 
 [dev-dependencies]
 encoding_rs = "0.8"
+flate2 = "1"
 pretty_assertions = "1"
 criterion = { version = "0.8", features = ["html_reports"] }
 
 [[bench]]
 name = "extraction"
 harness = false
+
+# The suite extracts about a thousand pages several times over; unoptimized
+# builds spend minutes there.
+[profile.test]
+opt-level = 1
