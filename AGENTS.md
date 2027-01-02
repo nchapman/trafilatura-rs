@@ -36,7 +36,7 @@ Python trafilatura, pinned in `scripts/parity/requirements.txt`, is the oracle. 
 
 ## Platform gates
 
-- `chrono::Local` is unavailable on wasm32-unknown-unknown: gate every use behind `#[cfg(not(target_arch = "wasm32"))]` with a UTC fallback (see `Range::until_today` in `src/metadata/dates/mod.rs`).
+- wasm32-unknown-unknown has no clock: `chrono::Local::now()`, `Utc::now()` and `SystemTime::now()` compile but panic. Gate every use behind `#[cfg(not(target_arch = "wasm32"))]` with a fixed fallback (see `Range::until_today` in `src/metadata/dates/mod.rs`). `cargo check` does not notice, `make test-js` does.
 - Tests must not pin the `TZ` env var: chrono ignores it on Windows, and `set_var` races sibling test threads. Inject `FixedOffset` at a seam instead.
 
 ## Releases

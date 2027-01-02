@@ -62,8 +62,8 @@ differently.
 - **Date words.** Python hands dates it cannot parse to dateparser. We only
   parse complete dates, with a day, a month and a year, using month names
   generated from dateparser's locales (`src/metadata/dates/words.rs`).
-- **Today.** Dates in the future are rejected. On `wasm32-unknown-unknown` the
-  local time zone is unknown, so "today" is that of UTC.
+- **Today.** Dates in the future are rejected. `wasm32-unknown-unknown` has no
+  clock, so dates up to the end of 2035 are accepted there.
 - **`HtmlDateMode`.** `Default` and `Extensive` are what trafilatura does,
   `Fast` is its fast mode.
 

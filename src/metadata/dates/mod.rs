@@ -64,11 +64,11 @@ impl Range {
     const FIRST_YEAR: i32 = 1995;
 
     fn until_today() -> Range {
-        // the local time zone is unknown on wasm32
         #[cfg(not(target_arch = "wasm32"))]
         let last = chrono::Local::now().date_naive();
+        // wasm32-unknown-unknown has no clock: asking for the time panics
         #[cfg(target_arch = "wasm32")]
-        let last = chrono::Utc::now().date_naive();
+        let last = NaiveDate::from_ymd_opt(2035, 12, 31).expect("valid date");
         Range { last }
     }
 
