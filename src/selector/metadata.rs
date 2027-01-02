@@ -453,7 +453,12 @@ fn meta_tags_rule4(doc: &Document, id: NodeId) -> bool {
 mod tests {
     use super::*;
     use crate::dom::Document;
-    use crate::selector::query;
+    use crate::dom::NodeId;
+    use crate::selector::{query_all, Rule};
+
+    fn query(doc: &Document, root: NodeId, rules: &[Rule]) -> Option<NodeId> {
+        query_all(doc, root, rules).first().copied()
+    }
 
     fn parse(html: &str) -> Document {
         Document::parse(html)

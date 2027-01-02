@@ -1308,13 +1308,11 @@ fn test_extract_pcgamer_skyrim_with_links() {
         &result,
         r#"In <a href="https://www.pcgamer.com/best-skyrim-mods/">Skyrim</a>, a mage"#
     ));
-    // Go serializes ' as &#39; but html5ever leaves it unescaped — both are valid HTML.
-    assert!(
-        html_contains(
-            &result,
-            "<em>Legends </em>don&#39;t destroy <em>houses</em>,"
-        ) || html_contains(&result, "<em>Legends </em>don't destroy <em>houses</em>,")
-    );
+    // trailing space of an inline element moves behind it
+    assert!(html_contains(
+        &result,
+        "<em>Legends</em> don't destroy <em>houses</em>,"
+    ));
 }
 /// Port of `Test_ExoticTags` from trafilatura_test.go.
 ///
@@ -1344,7 +1342,7 @@ fn test_extract_exotic_tags() {
         o
     };
     let result = trafilatura::extract(html, &zero_opts).expect("naked div with br should extract");
-    assert!(result.content_text.contains("1. 2. 3."));
+    assert!(result.content_text.contains("1.\n2.\n3."));
 
     // HTML5 <details>/<summary>: both summary and body should be extracted
     let html = r#"<html><body><article><details><summary>Epcot Center</summary><p>Epcot is a theme park at Walt Disney World Resort featuring exciting attractions, international pavilions, award-winning fireworks and seasonal special events.</p></details></article></body></html>"#;

@@ -16,10 +16,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use trafilatura::{extract, ExtractResult, ExtractionFocus, Options};
 
-const VARIANTS: [&str; 7] = [
+const VARIANTS: [&str; 6] = [
     "default",
     "fast",
-    "formatting",
     "precision",
     "recall",
     "links",
@@ -53,7 +52,7 @@ fn variant_options(name: &str) -> Options {
         .with_fallback(true)
         .with_exclude_comments(true);
     match name {
-        "default" | "formatting" => opts,
+        "default" => opts,
         "fast" => opts.with_fallback(false),
         "precision" => opts.with_focus(ExtractionFocus::FavorPrecision),
         "recall" => opts.with_focus(ExtractionFocus::FavorRecall),

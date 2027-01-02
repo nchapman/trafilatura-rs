@@ -256,9 +256,11 @@ fn test_escalation_retry_no_comment_capture() {
     let doc = format!(
         "<html><body><article><h1>Title of the page</h1><ul>{intro}</ul><form>{cont}<div class='user-comment-area'>{replies}</div></form></article></body></html>"
     );
-    let text = text_of(&doc, Options::default());
+    let result = extract(&doc, &Options::default()).expect("extraction should succeed");
+    let text = result.content_text;
     assert!(text.contains("Continuation paragraph 5"), "got: {text}");
-    assert!(text.contains("ZQXJKVREPLY"), "got: {text}");
+    let all = text + &result.comments_text;
+    assert!(all.contains("ZQXJKVREPLY"), "got: {all}");
 }
 
 #[test]

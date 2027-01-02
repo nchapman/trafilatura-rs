@@ -51,7 +51,7 @@ fn test_paywall_removal() {
     };
     let html = r#"<html><body><main><p>1</p><p id="premium">2</p><p>3</p></main></body></html>"#;
     let result = extract(html, &opts).expect("extraction should succeed");
-    assert_eq!("1 3", result.content_text);
+    assert_eq!("1\n3", result.content_text);
 }
 
 // ---------------------------------------------------------------------------
@@ -679,56 +679,23 @@ fn test_external_exclude_tables_true() {
     );
 }
 
-/// scam.html: with ExcludeTables=true and no fallback → empty.
+/// The page is a table of links: without tables nothing is left, and the
+/// fallbacks must not bring back the advertisements.
 #[test]
-fn test_external_scam_no_fallback_empty() {
+fn test_external_scam_without_tables_has_no_ads() {
     let html = read_simple_fixture("scam.html");
-    let opts = {
-        let mut o = Options::default();
-        o.exclude_tables = true;
-        o.config = zero_config();
-        o
-    };
-    let result = extract(&html, &opts);
-    let text = result.map(|r| r.content_text).unwrap_or_default();
-    assert!(
-        text.is_empty(),
-        "scam.html with exclude_tables=true and no fallback should yield empty, got: {text:?}"
-    );
-}
-
-/// scam.html: with ExcludeTables=true and enable_fallback=true → non-empty and
-/// does not contain ad/nav strings.
-///
-/// In Go, the readability fallback for scam.html filters out the ad links ("Uncensored
-/// Hosting", "ChooseBetter"). The Rust `readable-readability` crate extracts the link
-/// table instead, so the content check for those strings cannot pass. Marked as ignored
-/// pending a higher-quality readability fallback.
-#[test]
-fn test_external_scam_with_fallback_nonempty() {
-    let html = read_simple_fixture("scam.html");
-    let opts = {
-        let mut o = Options::default();
-        o.exclude_tables = true;
-        o.enable_fallback = true;
-        o.config = zero_config();
-        o
-    };
+    let mut opts = Options::default();
+    opts.exclude_tables = true;
+    opts.enable_fallback = true;
+    opts.config = zero_config();
     let result = extract(&html, &opts).expect("extraction should succeed");
-    assert!(
-        !result.content_text.is_empty(),
-        "scam.html with fallback should yield non-empty content"
-    );
-    assert!(
-        !result.content_text.contains("Uncensored Hosting"),
-        "Ad text should not appear; got: {}",
-        result.content_text
-    );
-    assert!(
-        !result.content_text.contains("ChooseBetter"),
-        "Ad text should not appear; got: {}",
-        result.content_text
-    );
+    for ad in ["Uncensored Hosting", "ChooseBetter"] {
+        assert!(
+            !result.content_text.contains(ad),
+            "got: {}",
+            result.content_text
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

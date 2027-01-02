@@ -314,7 +314,7 @@ fn test_formatting_within_p_no_links() {
     );
     // Verify HTML output preserves formatting and strips the link tag.
     assert!(
-        result.content_html.contains("<p><b>bold</b>, <i>italics</i>, <tt>tt</tt>, <strike>deleted</strike>, <u>underlined</u>, link and additional text to bypass detection.</p>"),
+        result.content_html.contains("<p><b>bold</b>, <i>italics</i>, <tt>tt</tt>, <del>deleted</del>, <u>underlined</u>, link and additional text to bypass detection.</p>"),
         "HTML should preserve formatting but strip link tag; got: {}",
         result.content_html
     );
@@ -337,7 +337,7 @@ fn test_formatting_within_p_with_links() {
     };
     let content_html = extract_html(&raw_html, opts).unwrap_or_default();
     assert!(
-        content_html.contains(r#"<p><b>bold</b>, <i>italics</i>, <tt>tt</tt>, <strike>deleted</strike>, <u>underlined</u>, <a href="test.html">link</a> and additional text to bypass detection.</p>"#),
+        content_html.contains(r#"<p><b>bold</b>, <i>italics</i>, <tt>tt</tt>, <del>deleted</del>, <u>underlined</u>, <a href="test.html">link</a> and additional text to bypass detection.</p>"#),
         "HTML should preserve all formatting including link; got: {content_html}"
     );
 }
@@ -452,7 +452,7 @@ fn test_filters_max_tree_size_50_p_passes() {
 /// 501 × <p>abc</p> with MaxTreeSize=500 → extraction fails with TreeTooLarge.
 #[test]
 fn test_filters_max_tree_size_501_p_fails() {
-    let body: String = "<p>abc</p>".repeat(501);
+    let body: String = (0..501).map(|i| format!("<p>abc {i}</p>")).collect();
     let html = format!("<html><body>{body}</body></html>");
     let opts = {
         let mut c = Config::default();
@@ -475,7 +475,7 @@ fn test_filters_max_tree_size_501_p_fails() {
 /// The formatting tags (<i>) are stripped first; if still over limit → error.
 #[test]
 fn test_filters_max_tree_size_501_p_italic_fails() {
-    let body: String = "<p><i>abc</i></p>".repeat(501);
+    let body: String = (0..501).map(|i| format!("<p><i>abc {i}</i></p>")).collect();
     let html = format!("<html><body>{body}</body></html>");
     let opts = {
         let mut c = Config::default();

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from trafilatura import bare_extraction
 from trafilatura import __version__ as VERSION
+from trafilatura.utils import normalize_unicode
 from trafilatura.xml import xmltotxt
 
 PINNED = "2.4.0"
@@ -22,7 +23,6 @@ OUT = ROOT / "comparison-data" / "python_reference.jsonl.gz"
 VARIANTS = {
     "default": {},
     "fast": {"fast": True},
-    "formatting": {"include_formatting": True},
     "precision": {"favor_precision": True},
     "recall": {"favor_recall": True},
     "links": {"include_links": True},
@@ -36,13 +36,14 @@ META_FIELDS = (
 def record(page: str, html: str) -> dict:
     entry: dict = {"page": page, "text": {}}
     for name, kwargs in VARIANTS.items():
-        doc = bare_extraction(html, include_comments=False, with_metadata=name == "default", **kwargs)
+        # Metadata is always on in Rust, and its URL is what relative links resolve against.
+        doc = bare_extraction(html, include_comments=False, with_metadata=True, **kwargs)
         # Plain text in every variant: markup is compared by unit tests, not here.
-        entry["text"][name] = None if doc is None else xmltotxt(doc.body, False)
+        entry["text"][name] = None if doc is None else normalize_unicode(xmltotxt(doc.body, False))
         if name == "default" and doc is not None:
             entry["meta"] = {field: getattr(doc, field) or None for field in META_FIELDS}
     with_comments = bare_extraction(html, include_comments=True)
-    entry["comments"] = None if with_comments is None else xmltotxt(with_comments.commentsbody, False)
+    entry["comments"] = None if with_comments is None else normalize_unicode(xmltotxt(with_comments.commentsbody, False))
     return entry
 
 

@@ -27,7 +27,7 @@ macro_rules! tags {
                 match name { $($name => Tag::$variant,)* _ => Tag::Other }
             }
 
-            fn name(self) -> &'static str {
+            pub(crate) fn name(self) -> &'static str {
                 match self { $(Tag::$variant => $name,)* Tag::Other => "" }
             }
         }
@@ -239,6 +239,16 @@ impl Tree {
         self.copy_with(id, |_, source| other.nodes[source.0 as usize].clone())
     }
 
+    /// Detached copy of an element of another tree, without text and children.
+    pub(crate) fn copy_element(&mut self, other: &Tree, id: Id) -> Id {
+        let source = other.get(id);
+        let copy = self.element(source.tag);
+        let element = self.get_mut(copy);
+        element.other.clone_from(&source.other);
+        element.attrs.clone_from(&source.attrs);
+        copy
+    }
+
     fn copy_with(&mut self, top: Id, get: impl Fn(&Tree, Id) -> Element) -> Id {
         let mut copied_top = None;
         let mut pending = vec![(top, None)];
@@ -369,6 +379,20 @@ impl Tree {
 
     pub(crate) fn last_child(&self, id: Id) -> Option<Id> {
         self.get(id).last
+    }
+
+    /// First descendant with the tag.
+    pub(crate) fn find(&self, top: Id, tag: Tag) -> Option<Id> {
+        self.descendants(top, TagSet::of(&[tag])).next()
+    }
+
+    /// Topmost ancestor, or the element itself if it has no parent.
+    pub(crate) fn top(&self, id: Id) -> Id {
+        self.ancestors(id).last().unwrap_or(id)
+    }
+
+    pub(crate) fn child_count(&self, id: Id) -> usize {
+        self.children(id).count()
     }
 
     pub(crate) fn has_children(&self, id: Id) -> bool {
@@ -543,6 +567,23 @@ impl Tree {
         self.get_mut(sibling).prev = Some(id);
         let element = self.get_mut(id);
         (element.parent, element.prev, element.next) = (parent, prev, Some(sibling));
+    }
+
+    /// Moves an element and its tail right behind `sibling`.
+    pub(crate) fn insert_after(&mut self, sibling: Id, id: Id) {
+        match (self.next(sibling), self.parent(sibling)) {
+            (Some(next), _) => self.insert_before(next, id),
+            (None, Some(parent)) => self.append(parent, id),
+            (None, None) => {}
+        }
+    }
+
+    /// Moves an element and its tail to the start of `parent`'s children.
+    pub(crate) fn insert_first(&mut self, parent: Id, id: Id) {
+        match self.first_child(parent) {
+            Some(first) => self.insert_before(first, id),
+            None => self.append(parent, id),
+        }
     }
 
     /// Removes an element and its content. Its tail joins the preceding text

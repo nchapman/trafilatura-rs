@@ -3,12 +3,9 @@
 pub mod language;
 pub(crate) mod lru;
 pub(crate) mod regex_patterns;
-pub(crate) mod text;
 pub(crate) mod url;
 
 use unicode_normalization::UnicodeNormalization;
-
-use crate::dom::{Document, NodeId};
 
 /// Collapses internal whitespace and trims leading/trailing spaces.
 /// Equivalent to Go's `strings.Join(strings.Fields(s), " ")`.
@@ -46,56 +43,6 @@ pub(crate) fn str_or<'a>(args: &[&'a str]) -> &'a str {
     args.iter().find(|&&s| !s.is_empty()).copied().unwrap_or("")
 }
 
-/// Checks if an element has a valid image `src` or `data-src` attribute.
-///
-/// Port of `isImageElement`.
-pub(crate) fn is_image_element(doc: &Document, id: NodeId) -> bool {
-    for attr_name in ["src", "data-src", "data-srcset"] {
-        if let Some(val) = doc.get_attribute(id, attr_name) {
-            if is_image_file(&val) {
-                return true;
-            }
-        }
-    }
-    // Also check any attribute starting with "data-src".
-    for attr in doc.attribute_names(id) {
-        if attr.starts_with("data-src") {
-            if let Some(val) = doc.get_attribute(id, &attr) {
-                if is_image_file(&val) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-/// Checks whether a file path/URL appears to point to an image file.
-///
-/// Port of `isImageFile`.
-pub(crate) fn is_image_file(src: &str) -> bool {
-    if src.is_empty() {
-        return false;
-    }
-
-    // Extract just the path portion before any query string.
-    let path_part = src.split('?').next().unwrap_or(src);
-
-    let ext = path_part
-        .split('/')
-        .next_back()
-        .unwrap_or_default()
-        .split('.')
-        .next_back()
-        .unwrap_or_default();
-
-    let ext_lower = ext.to_lowercase();
-    matches!(
-        ext_lower.as_str(),
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "svg" | "bmp" | "avif" | "tiff" | "tif" | "ico"
-    )
-}
-
 /// Deduplicate a list of strings split from comma/semicolon-separated inputs.
 /// Strips quotes and trims whitespace from each entry.
 ///
@@ -123,19 +70,6 @@ pub(crate) fn uniquify_lists(inputs: &[&str]) -> Vec<String> {
     }
 
     result
-}
-
-/// Removes characters that are neither printable nor whitespace.
-///
-/// Port of Go's `removeControlCharacters` (keeps `unicode.IsPrint || IsSpace`).
-/// Rust has no `is_printable`; this approximation keeps all whitespace
-/// (matching Go's `IsSpace`) and drops control characters (`Cc`). Format
-/// characters (`Cf`, e.g. zero-width space) are kept where Go removes them —
-/// a cosmetic divergence noted in DEVIATIONS.md.
-pub(crate) fn remove_control_characters(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_whitespace() || !c.is_control())
-        .collect()
 }
 
 /// Decodes common HTML entities in a string.
@@ -281,21 +215,6 @@ mod tests {
         assert_eq!(str_or(&["first", "second"]), "first");
         assert_eq!(str_or(&["", ""]), "");
         assert_eq!(str_or(&[]), "");
-    }
-
-    #[test]
-    fn test_is_image_file() {
-        assert!(is_image_file("photo.jpg"));
-        assert!(is_image_file("/photo.jpg"));
-        assert!(is_image_file("image.PNG"));
-        assert!(is_image_file(
-            "https://cdn.example.com/img/photo.webp?size=large"
-        ));
-        assert!(is_image_file("//cdn.example.com/img/photo.webp?size=large"));
-        assert!(!is_image_file("document.pdf"));
-        assert!(!is_image_file("script.js"));
-        assert!(!is_image_file(""));
-        assert!(!is_image_file("noextension"));
     }
 
     #[test]

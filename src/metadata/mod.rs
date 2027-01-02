@@ -10,7 +10,6 @@ use chrono::Datelike;
 use regex::Regex;
 
 use crate::dom::Document;
-use crate::extraction::html_processing::prune_unwanted_nodes;
 use crate::options::{HtmlDateMode, Options};
 use crate::result::Metadata;
 use crate::selector::metadata::{
@@ -658,7 +657,10 @@ fn extract_dom_title(doc: &Document) -> String {
 /// Port of `extractDomAuthor`.
 fn extract_dom_author(doc: &Document) -> String {
     // Prune elements that might confuse author detection.
-    let clone = prune_unwanted_nodes(doc, META_AUTHOR_DISCARD, false);
+    let mut clone = doc.clone_document();
+    for id in query_all(doc, doc.root(), META_AUTHOR_DISCARD) {
+        clone.remove(id, true);
+    }
 
     let author = extract_dom_meta_selectors(&clone, 120, META_AUTHOR);
     if !author.is_empty() {

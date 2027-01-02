@@ -6,18 +6,6 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 // ---------------------------------------------------------------------------
-// Text filter (port of re2go/utils-extractor.re)
-// ---------------------------------------------------------------------------
-
-/// Matches social media sharing / print lines that should be filtered out.
-/// Port of the re2c source pattern for `IsTextFilter`.
-pub(crate) static TEXT_FILTER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\W*(Drucken|E-?Mail|Facebook|Flipboard|Google|Instagram|Linkedin|Mail|PDF|Pinterest|Pocket|Print|QQ|Reddit|Twitter|WeChat|WeiBo|Whatsapp|Xing|Mehr zum Thema:?|More on this.{0,8})$"
-    ).unwrap()
-});
-
-// ---------------------------------------------------------------------------
 // HTML language detection (port of utils-extractor.go)
 // ---------------------------------------------------------------------------
 
@@ -129,22 +117,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_text_filter_matches() {
-        assert!(TEXT_FILTER.is_match("Facebook"));
-        assert!(TEXT_FILTER.is_match("  Twitter"));
-        assert!(!TEXT_FILTER.is_match("Print this article")); // "Print" not at end of line
-        assert!(TEXT_FILTER.is_match("Drucken"));
-        assert!(TEXT_FILTER.is_match("More on this topic"));
-        assert!(TEXT_FILTER.is_match("Mehr zum Thema:"));
-    }
-
-    #[test]
-    fn test_text_filter_no_match() {
-        assert!(!TEXT_FILTER.is_match("This is regular text"));
-        assert!(!TEXT_FILTER.is_match("The article discusses Linkedin policies"));
-    }
-
-    #[test]
     fn test_html_lang() {
         let m: Vec<_> = HTML_LANG.find_iter("en-US").map(|m| m.as_str()).collect();
         assert!(m.contains(&"en"));
@@ -198,7 +170,6 @@ mod tests {
     #[test]
     fn test_all_patterns_compile() {
         // Force initialization of all LazyLocks by touching them.
-        let _ = &*TEXT_FILTER;
         let _ = &*HTML_LANG;
         let _ = &*COMMA_SEPARATOR;
         let _ = &*TITLE_CLEANER;
