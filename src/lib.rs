@@ -75,6 +75,8 @@
 
 pub mod dom;
 pub mod error;
+#[allow(dead_code)] // until the extraction core is ported onto it
+pub(crate) mod etree;
 pub(crate) mod extraction;
 pub mod metadata;
 pub mod options;
@@ -82,6 +84,8 @@ pub mod result;
 pub(crate) mod selector;
 pub(crate) mod settings;
 pub mod utils;
+#[allow(dead_code)] // until the extraction core is ported onto it
+pub(crate) mod xpaths;
 
 // Convenience re-exports for library users and the CLI binary.
 pub use error::TrafilaturaError;
