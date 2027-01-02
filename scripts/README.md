@@ -1,8 +1,8 @@
 # Scripts
 
-Tooling for cross-implementation benchmarking against upstream
-[go-trafilatura](https://github.com/markusmobius/go-trafilatura) and
-[trafilatura](https://github.com/adbar/trafilatura) (Python). The Go/Python
+Tooling for comparison with [trafilatura](https://github.com/adbar/trafilatura)
+(Python), the reference, and
+[go-trafilatura](https://github.com/markusmobius/go-trafilatura). The Go/Python
 numbers in the README's benchmark tables come from these — re-run them
 whenever a new upstream version ships.
 

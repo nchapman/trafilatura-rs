@@ -1,5 +1,3 @@
-// Port of go-trafilatura/utils-extractor.go (languageClassifier, checkHtmlLanguage)
-
 use whatlang::Lang;
 
 use crate::dom::Document;
@@ -8,7 +6,6 @@ use crate::options::Options;
 use crate::xpaths::regex;
 
 /// Maps a whatlang ISO 639-3 code to ISO 639-1 (2-letter) code.
-/// The whatlang crate only provides 3-letter codes; the Go version returns 2-letter.
 fn to_iso639_1(lang: Lang) -> &'static str {
     match lang {
         Lang::Afr => "af",
@@ -87,13 +84,6 @@ fn to_iso639_1(lang: Lang) -> &'static str {
 /// Detects the language of the given content, returning an ISO 639-1 code.
 /// Uses the longer of `content_text` or `comments_text` for detection.
 /// Returns an empty string if detection fails.
-///
-/// Note: the Rust `whatlang` crate covers 69 languages; Go's `whatlanggo`
-/// covers ~87. Languages present in whatlanggo but absent from whatlang
-/// (e.g. Cebuano, Ilocano) will return `""` here via `None` rather than via
-/// an empty ISO 639-1 code. The observable output is identical.
-///
-/// Port of `languageClassifier`.
 pub(crate) fn language_classifier(content_text: &str, comments_text: &str) -> String {
     let len_content = content_text.chars().count();
     let len_comments = comments_text.chars().count();

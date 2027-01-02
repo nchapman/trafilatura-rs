@@ -1,11 +1,9 @@
-// Port of go-trafilatura/core.go
-
 //! Web content extraction library.
 //!
 //! `trafilatura` extracts the main text, comments, and metadata from web pages,
 //! stripping boilerplate (navigation, ads, footers) while preserving the
-//! article body. It is a faithful Rust port of
-//! [go-trafilatura](https://github.com/markusmobius/go-trafilatura).
+//! article body. It is a port of Python
+//! [trafilatura](https://github.com/adbar/trafilatura) 2.4.0.
 //!
 //! # Quick start
 //!
@@ -25,16 +23,15 @@
 //! # Features
 //!
 //! - **Content extraction** — identifies and extracts the main body text using
-//!   CSS selector rules, paragraph scoring, and heuristic filters.
+//!   trafilatura's rules and heuristic filters.
 //! - **Comment extraction** — separately extracts user comments (optional).
 //! - **Metadata** — extracts title, author, date, description, categories, tags,
 //!   license, and more from meta tags, OpenGraph, and JSON-LD.
 //! - **Fallback strategies** — when primary extraction yields too little content,
-//!   falls back to readability-based or baseline extraction.
+//!   falls back to readability, jusText or baseline extraction.
 //! - **Language filtering** — optionally reject documents that don't match a
 //!   target language (detected via `whatlang`).
-//! - **Deduplication** — LRU-based detection of duplicate content across multiple
-//!   extractions.
+//! - **Deduplication** — optionally drops text that is repeated within a page.
 //!
 //! # Builder-style options
 //!
@@ -63,13 +60,6 @@
 //! // Full document with YAML front matter + content + comments:
 //! let doc = create_markdown_document(&result);
 //! ```
-//!
-//! # Related crates
-//!
-//! - [`libreadability`](https://crates.io/crates/libreadability) — Mozilla Readability
-//!   port for extracting a clean article DOM subtree.
-//! - [`justext`](https://crates.io/crates/justext) — paragraph-level boilerplate
-//!   removal using stopword density.
 //! - [`html2markdown`](https://crates.io/crates/html2markdown) — converts HTML to
 //!   Markdown via an intermediate AST.
 
@@ -134,7 +124,7 @@ pub fn extract(html: &str, opts: &Options) -> Result<ExtractResult, TrafilaturaE
     extract_parsed(Tree::parse(html), opts, || Document::parse(html))
 }
 
-/// Extract readable content from an already-parsed [`Document`](dom::Document).
+/// Extract readable content from an already-parsed [`Document`].
 ///
 /// Use this when you have a pre-parsed DOM (e.g., from [`dom::Document::parse`])
 /// and want to avoid re-parsing. The extraction pipeline is the same as [`extract`].
@@ -650,7 +640,7 @@ mod tests {
     #[test]
     fn test_extract_target_language_rejects_unknown() {
         // When whatlang cannot detect the language (short/ambiguous text) and a target
-        // language is set, Go rejects the content. Rust should do the same.
+        // language is set, the content is rejected.
         // Use a very short snippet that whatlang cannot classify reliably.
         let html = simple_article(
             "<article><p>Short text that is just barely long enough to pass the minimum \

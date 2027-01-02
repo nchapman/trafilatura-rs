@@ -1,5 +1,3 @@
-// Port of go-trafilatura/cmd/go-trafilatura/main.go and output.go
-
 use std::io::{self, Read, Write};
 
 use clap::{Parser, ValueEnum};

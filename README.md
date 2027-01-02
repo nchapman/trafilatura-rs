@@ -7,9 +7,10 @@
 
 Extract readable content, comments, and metadata from web pages.
 
-A Rust port of [go-trafilatura](https://github.com/markusmobius/go-trafilatura),
-which itself ports the Python [trafilatura](https://github.com/adbar/trafilatura)
-library by Adrien Barbaresi.
+A Rust port of the Python [trafilatura](https://github.com/adbar/trafilatura)
+library by Adrien Barbaresi. Its output is tested against Python trafilatura
+2.4.0: by default, the text is the same on 1,028 of 1,050 test pages. Known
+differences are listed in [DEVIATIONS.md](DEVIATIONS.md).
 
 ## Usage
 
@@ -97,10 +98,11 @@ trafilatura --links https://example.com/article
 
 1. Parse HTML and extract metadata from `<meta>`, OpenGraph, and JSON-LD
 2. Clean the DOM (remove scripts, styles, hidden elements, boilerplate)
-3. Score and select content using CSS selector rules and paragraph heuristics
-4. If primary extraction yields too little, fall back to readability-based
-   extraction or baseline (last-resort) extraction
-5. Filter duplicates and check language constraints
+3. Select content using Python trafilatura's rules and paragraph heuristics
+4. With fallback enabled, compare the result with readability and jusText, and
+   use theirs if it is better
+5. If there is still too little text, use a simple baseline extraction
+6. Filter duplicates and check language constraints
 
 ## Language bindings
 
@@ -197,10 +199,10 @@ Extraction time per document, Rust vs Go ([go-trafilatura](https://github.com/ma
 
 | Document | Rust | Go | Python |
 |----------|-----:|---:|-------:|
-| small (6 KB) | 606 µs | 885 µs | 1.12 ms |
-| medium (85 KB) | 3.84 ms | 4.43 ms | 4.54 ms |
-| large (382 KB) | 2.90 ms | 4.47 ms | 3.81 ms |
-| xlarge (906 KB) | 8.81 ms | 12.0 ms | 11.5 ms |
+| small (6 KB) | 187 µs | 904 µs | 1.09 ms |
+| medium (85 KB) | 1.59 ms | 4.87 ms | 4.24 ms |
+| large (382 KB) | 1.01 ms | 4.84 ms | 3.06 ms |
+| xlarge (906 KB) | 3.19 ms | 12.6 ms | 8.95 ms |
 
 ### Extraction quality
 
@@ -208,13 +210,13 @@ Evaluated on a 960-entry dataset (strings expected to be present/absent in extra
 
 | Implementation | Precision | Recall | Accuracy | F-score |
 |----------------|----------:|-------:|---------:|--------:|
-| **Rust** (balanced + fallback) | 0.907 | 0.919 | 0.912 | 0.913 |
-| Python trafilatura 2.3.1 | 0.920 | 0.920 | 0.920 | 0.920 |
+| **Rust** (balanced + fallback) | 0.921 | 0.924 | 0.923 | 0.923 |
+| Python trafilatura 2.4.0 | 0.921 | 0.922 | 0.922 | 0.921 |
 | Go go-trafilatura v2.2.6 | 0.916 | 0.917 | 0.916 | 0.916 |
 
-All three implementations produce near-identical quality scores. Minor differences stem from HTML parser handling and Unicode normalization.
+All three implementations produce near-identical quality scores. Minor differences between Rust and Python stem from the HTML parsers.
 
-Measured on Apple M4 Max, Rust 1.99, go-trafilatura v2.2.6, Python trafilatura 2.3.1, macOS 15.7.
+Measured on Apple M4 Max, Rust 1.101, go-trafilatura v2.2.6, Python trafilatura 2.4.0, macOS 27.3.
 
 Reproduce:
 
@@ -234,10 +236,8 @@ python3 scripts/compare_python.py > /dev/null         # Python quality (stderr)
 
 ## Acknowledgements
 
-- **[Adrien Barbaresi](https://github.com/adbar)** for [trafilatura](https://github.com/adbar/trafilatura) and [htmldate](https://github.com/adbar/htmldate) — the original Python libraries this crate is ultimately ported from, and the source of the date-extraction algorithm ported into `src/metadata/dates.rs`.
-- **[Markus Mobius](https://github.com/markusmobius)** for [go-trafilatura](https://github.com/markusmobius/go-trafilatura) (the direct porting target), [go-htmldate](https://github.com/markusmobius/go-htmldate)/[rust-htmldate](https://github.com/markusmobius/rust-htmldate) (the Apache-2.0 Rust reference for the date cascade), and the test corpora: the 960-entry comparison dataset (serialized from go-trafilatura's `comparisonData`, itself derived from trafilatura's evaluation data) and the cached-page fixtures in `test-files/mock` used for metadata and date testing.
-
-The date-extraction port is released under Apache-2.0, matching rust-htmldate and htmldate.
+- **[Adrien Barbaresi](https://github.com/adbar)** for [trafilatura](https://github.com/adbar/trafilatura) and [htmldate](https://github.com/adbar/htmldate) — the Python libraries this crate is ported from, along with [courlan](https://github.com/adbar/courlan).
+- **[Markus Mobius](https://github.com/markusmobius)** for [go-trafilatura](https://github.com/markusmobius/go-trafilatura) (the porting target of earlier versions) and the test corpora: the 960-entry comparison dataset (serialized from go-trafilatura's `comparisonData`, itself derived from trafilatura's evaluation data) and the cached-page fixtures in `test-files/mock` used for metadata and date testing.
 
 ## License
 

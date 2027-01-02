@@ -1,12 +1,13 @@
 # AGENTS.md
 
-Rust port of [go-trafilatura](https://github.com/markusmobius/go-trafilatura) (itself a port of Python trafilatura): HTML main-content and metadata extraction, plus uniffi bindings (Swift/Kotlin/Ruby/Dart/C#/JS) in `uniffi/`.
+Rust port of [Python trafilatura](https://github.com/adbar/trafilatura) 2.4.0: HTML main-content and metadata extraction, plus uniffi bindings (Swift/Kotlin/Ruby/Dart/C#/JS) in `uniffi/`.
 
 ## Commands
 
 ```sh
 cargo test                                      # full suite (fixtures + doc tests)
 cargo test --lib metadata::dates                # fast loop for date-cascade work
+cargo test --test parity_test -- --nocapture    # match rates with Python's recorded output
 cargo fmt --check && cargo clippy --lib --all-targets
 (cd uniffi/wasm && cargo check)                 # wasm32 build (restores Cargo.lock after)
 cargo bench                                     # criterion: single_document / corpus / modes
@@ -18,18 +19,24 @@ There is no `check` script; run the fmt/clippy/wasm lines above after changes.
 
 ## Layout
 
-- `src/extraction/` — main content extraction (go-trafilatura port)
-- `src/metadata/` — title/sitename/author/date; `dates.rs` is the full htmldate cascade (port of rust-htmldate, Apache-2.0)
-- `src/dom`, `src/selector`, `src/utils` — shared HTML stack (html5ever/scraper)
+- `src/extraction/` — main content and comments; each file names the Python module it ports
+- `src/metadata/` — title/sitename/author/date/...; `dates/` ports htmldate, `data/` holds generated tables
+- `src/etree/` — lxml-like tree (text and tails on elements) that all extraction code uses; `src/xpaths.rs` ports Python's XPath rules onto it
+- `src/dom/` — public `Document` (scraper); only used for `extract_document` and `prune_selector`
+- `src/urls/` — courlan and `urllib.parse` semantics
 - `test-files/{mock,comparison,simple}/`, `comparison-data/` — fixtures and the eval dataset
 
 ## Parity contract
 
-Behavior parity with the upstream ports is the bar, not code similarity. Every intentional deviation must be documented in `DEVIATIONS.md`. For date work, compare against rust-htmldate sources in `~/.cargo/registry/src/` (probe in a scratch cargo project when unsure) — not just against our own tests.
+Python trafilatura, pinned in `scripts/parity/requirements.txt`, is the oracle. When unsure what is right, run Python instead of reasoning about it; expected values in tests come from Python.
+
+- `tests/parity_test.rs` compares with Python's recorded output and fails below `comparison-data/parity_floor.json`. Raise the floor after an improvement (`PARITY_UPDATE=1`), never lower it without a documented reason.
+- `PARITY_REPORT=dir` writes the mismatching texts. `scripts/README.md` tells how to regenerate the recordings and tables.
+- Every intentional deviation must be documented in `DEVIATIONS.md`.
 
 ## Platform gates
 
-- `chrono::Local` is unavailable on wasm32-unknown-unknown: gate every use behind `#[cfg(not(target_arch = "wasm32"))]` with a UTC fallback (see `observe_unix`, `plausible_year`, `is_plausible_date`).
+- `chrono::Local` is unavailable on wasm32-unknown-unknown: gate every use behind `#[cfg(not(target_arch = "wasm32"))]` with a UTC fallback (see `Range::until_today` in `src/metadata/dates/mod.rs`).
 - Tests must not pin the `TZ` env var: chrono ignores it on Windows, and `set_var` races sibling test threads. Inject `FixedOffset` at a seam instead.
 
 ## Releases
