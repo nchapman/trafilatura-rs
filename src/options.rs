@@ -1,5 +1,3 @@
-// Port of go-trafilatura/core-options.go
-
 /// Controls whether extraction favors precision, recall, or a balance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
@@ -11,27 +9,21 @@ pub enum ExtractionFocus {
 }
 
 /// Controls how date extraction behaves.
-/// Port of HtmlDateMode in go-trafilatura.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum HtmlDateMode {
-    /// Default: use Fast mode (meta + JSON-LD only).
+    /// Same as [`Extensive`](Self::Extensive).
     #[default]
     Default,
-    /// Fast: meta elements and JSON-LD only (current behavior).
+    /// Look at metadata and elements that usually hold dates.
     Fast,
-    /// Extensive: also scan body text for dates.
-    ///
-    /// **Not yet implemented** — currently behaves identically to [`Fast`](Self::Fast).
-    /// The variant is kept to match the Go API; it will gain full behavior
-    /// when the `htmldate` integration is ported.
+    /// Also search the text and source of the page for dates.
     Extensive,
     /// Disabled: skip date extraction entirely.
     Disabled,
 }
 
 /// User-provided fallback content for when main extraction yields too little.
-/// Port of FallbackCandidates in go-trafilatura.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct FallbackCandidates {
@@ -149,7 +141,7 @@ pub struct Options {
     pub include_links: bool,
     /// Author names to exclude from metadata results.
     pub excluded_authors: Vec<String>,
-    /// Enable cross-document duplicate detection via LRU cache.
+    /// Drop text that is repeated within the page.
     pub deduplicate: bool,
     /// Require title, URL, and date in metadata or return an error.
     pub has_essential_metadata: bool,
@@ -157,7 +149,7 @@ pub struct Options {
     pub max_tree_size: Option<usize>,
     /// CSS selector for elements to remove before extraction (user-controlled pruning).
     pub prune_selector: Option<String>,
-    /// Enable tracing log output.
+    /// Has no effect: nothing is logged anymore.
     pub enable_log: bool,
     /// Controls date extraction behavior.
     pub html_date_mode: HtmlDateMode,
@@ -220,7 +212,7 @@ impl Options {
         self
     }
 
-    /// Enable cross-document duplicate detection.
+    /// Drop text that is repeated within the page.
     pub fn with_deduplicate(mut self, enable: bool) -> Self {
         self.deduplicate = enable;
         self
@@ -274,7 +266,7 @@ impl Options {
         self
     }
 
-    /// Enable or disable tracing log output.
+    /// Has no effect: nothing is logged anymore.
     pub fn with_log(mut self, enable: bool) -> Self {
         self.enable_log = enable;
         self

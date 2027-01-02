@@ -1,5 +1,3 @@
-// Port of error handling from go-trafilatura/core.go
-
 use thiserror::Error;
 
 #[derive(Debug, Error)]

@@ -155,7 +155,7 @@ fn test_metadata_real_pages() {
 
     let url = "https://creativecommons.org/about/";
     let m = get_metadata(url);
-    assert_eq!(m.title, "What we do - Creative Commons");
+    assert_eq!(m.title, "What we do");
     assert_eq!(m.description, "What is Creative Commons? Creative Commons helps you legally share your knowledge and creativity to build a more equitable, accessible, and innovative world. We unlock the full potential of the internet to drive a new era of development, growth and productivity. With a network of staff, board, and affiliates around the world, Creative Commons provides … Read More \"What we do\"");
     assert_eq!(m.sitename, "Creative Commons");
     assert_eq!(m.url, url);
@@ -221,7 +221,7 @@ fn test_metadata_real_pages() {
     assert!(m
         .description
         .starts_with("Report claims higher education institutions"));
-    assert_eq!(m.sitename, "The Guardian");
+    assert_eq!(m.sitename, "the Guardian");
     assert_eq!(m.categories, vec!["Education"]);
     assert!(m.tags.contains(&"Higher education".to_string()));
     assert_eq!(m.url, "http://www.theguardian.com/education/2020/jan/20/thousands-of-uk-academics-treated-as-second-class-citizens");
@@ -264,10 +264,7 @@ fn test_metadata_real_pages() {
 
     let url = "https://stackoverflow.blog/2020/01/20/what-is-rust-and-why-is-it-so-popular/";
     let m = get_metadata(url);
-    assert_eq!(
-        m.title,
-        "What is Rust and why is it so popular? - Stack Overflow Blog"
-    );
+    assert_eq!(m.title, "What is Rust and why is it so popular?");
     assert_eq!(m.author, "Jake Goulding");
     assert_eq!(m.sitename, "Stack Overflow Blog");
     assert_eq!(m.categories, vec!["Bulletin"]);
@@ -352,7 +349,7 @@ fn test_metadata_real_pages() {
     );
     assert_eq!(m.author, "Elizabeth Gibney");
     assert_eq!(m.description, "FAST has superior sensitivity to detect cosmic phenomena, including fast radio bursts and pulsars.");
-    assert_eq!(m.sitename, "Nature");
+    assert_eq!(m.sitename, "Nature Publishing Group");
     assert!(m.categories.contains(&"Exoplanets".to_string()));
     assert_eq!(m.url, url);
 
@@ -433,6 +430,9 @@ fn test_metadata_real_pages() {
     let url = "https://www.dailymail.co.uk/news/article-9831365/UKs-daily-Covid-cases-fall-SEVENTH-day-Infections-plummet-50-23-511.html";
     let m = get_metadata(url);
     assert_eq!(m.url, url);
-    assert_eq!(m.author, "Luke Andrews; James Tapsfield");
+    assert_eq!(
+        m.author,
+        "Luke Andrews Health Reporter James Tapsfield Political Editor"
+    );
     assert!(m.tags.contains(&"news".to_string()));
 }

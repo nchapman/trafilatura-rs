@@ -9,7 +9,7 @@ readme = "README.md"
 repository = "https://github.com/nchapman/trafilatura-rs"
 keywords = ["trafilatura", "extraction", "html", "scraping", "content"]
 categories = ["parser-implementations", "text-processing", "web-programming"]
-exclude = ["test-files/", "benches/", "scripts/", "CLAUDE.md", "PLAN.md", "AGENTS.md"]
+exclude = ["test-files/", "comparison-data/", "benches/", "scripts/", "CLAUDE.md", "PLAN.md", "AGENTS.md"]
 
 [lib]
 name = "trafilatura"
@@ -25,21 +25,19 @@ markdown = ["dep:html2markdown"]
 cli = ["dep:clap", "dep:reqwest", "dep:tracing-subscriber", "markdown"]
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["serde"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4", features = ["derive"], optional = true }
 reqwest = { version = "0.12", features = ["blocking"], optional = true }
 html2markdown = { version = "0.3", optional = true }
 ego-tree = "0.11"
 html5ever = "0.39"
-justext = "0.3"
-libreadability = "0.3"
+idna = "1"
 regex = "1"
 scraper = "0.27"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tendril = "0.5"
 thiserror = "2"
-tracing = "0.1"
 tracing-subscriber = { version = "0.3", optional = true }
 unicode-normalization = "0.1"
 url = "2"
@@ -47,9 +45,15 @@ whatlang = "0.18"
 
 [dev-dependencies]
 encoding_rs = "0.8"
+flate2 = "1"
 pretty_assertions = "1"
 criterion = { version = "0.8", features = ["html_reports"] }
 
 [[bench]]
 name = "extraction"
 harness = false
+
+# The suite extracts about a thousand pages several times over; unoptimized
+# builds spend minutes there.
+[profile.test]
+opt-level = 1

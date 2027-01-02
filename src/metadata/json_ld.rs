@@ -1,743 +1,579 @@
-// Port of go-trafilatura/metadata-json.go
+//! Metadata in JSON-LD, from `json_metadata.py` in Python trafilatura 2.4.0.
 
+use std::collections::HashMap;
+
+use regex::{Captures, Regex};
 use serde_json::{Map, Value};
 
-use crate::dom::Document;
-use crate::options::Options;
+use super::authors::{decode_escapes, normalize_authors};
+use super::language_code;
+use super::text::strip_markup;
+use crate::etree::{Tag, TagSet, Tree};
+use crate::extraction::baseline::{as_list, parse_json};
+use crate::extraction::text::{length, trim_plain, unescape};
 use crate::result::Metadata;
-use crate::utils::{str_or, str_word_count, trim, unescape_html, uniquify_lists};
+use crate::xpaths::regex;
 
-/// Schema.org data extracted from a JSON-LD script block.
-#[derive(Clone)]
-pub(crate) struct SchemaData {
-    pub(crate) types: Vec<String>,
-    pub(crate) data: Map<String, Value>,
-    pub(crate) importance: f64,
-    /// Types of the parent schema node in the JSON-LD tree.
-    pub(crate) parent_types: Option<Vec<String>>,
-    /// Types of the grandparent schema node (parent's parent).
-    pub(crate) grandparent_types: Option<Vec<String>>,
+type Object = Map<String, Value>;
+
+const ARTICLE_TYPES: [&str; 18] = [
+    "advertisercontentarticle",
+    "analysisnewsarticle",
+    "article",
+    "askpublicnewsarticle",
+    "backgroundnewsarticle",
+    "blogposting",
+    "discussionforumposting",
+    "liveblogposting",
+    "medicalscholarlyarticle",
+    "newsarticle",
+    "opinionnewsarticle",
+    "report",
+    "reportagenewsarticle",
+    "reviewnewsarticle",
+    "satiricalarticle",
+    "scholarlyarticle",
+    "socialmediaposting",
+    "techarticle",
+];
+
+/// Types that describe a page, besides the articles.
+const PAGE_TYPES: [&str; 15] = [
+    "aboutpage",
+    "blog",
+    "checkoutpage",
+    "collectionpage",
+    "contactpage",
+    "faqpage",
+    "itempage",
+    "jobposting",
+    "medicalwebpage",
+    "profilepage",
+    "qapage",
+    "realestatelisting",
+    "searchresultspage",
+    "webpage",
+    "website",
+];
+
+const PUBLISHER_TYPES: [&str; 8] = [
+    "educationalorganization",
+    "governmentorganization",
+    "newsmediaorganization",
+    "ngo",
+    "organization",
+    "researchorganization",
+    "webpage",
+    "website",
+];
+
+fn is_article(kind: &str) -> bool {
+    ARTICLE_TYPES.contains(&kind)
 }
 
-/// Port of `extractJsonLd`.
-pub(crate) fn extract_json_ld(
-    opts: &Options,
-    doc: &Document,
-    original_metadata: Metadata,
-) -> Metadata {
-    let mut metadata = Metadata::default();
-    let (persons, organizations, articles) = decode_json_ld(doc, opts);
-
-    // Extract metadata from each article, in importance order.
-    for article in &articles {
-        // Grab author from schema with @type "Person".
-        if metadata.author.is_empty() {
-            let mut author_names = String::new();
-            let author_val = article.data.get("author").cloned().unwrap_or(Value::Null);
-            for author in get_schema_names(&author_val, &["person"]) {
-                let author = super::validate_metadata_name(&author);
-                author_names = super::normalize_authors(&author_names, &author);
-            }
-            if !author_names.is_empty() {
-                metadata.author = author_names;
-            }
-        }
-
-        // Grab sitename from publisher.
-        if metadata.sitename.is_empty() {
-            let pub_val = article
-                .data
-                .get("publisher")
-                .cloned()
-                .unwrap_or(Value::Null);
-            let names = get_schema_names(&pub_val, &[]);
-            if !names.is_empty() {
-                metadata.sitename = names[0].clone();
-            }
-        }
-
-        // Grab categories.
-        let categories = get_string_values(&article.data, "articleSection");
-        if !categories.is_empty() {
-            metadata.categories.extend(categories);
-        }
-
-        // Grab tags.
-        let keywords_val = article.data.get("keywords").cloned().unwrap_or(Value::Null);
-        let tags = get_schema_names(&keywords_val, &[]);
-        if !tags.is_empty() {
-            metadata.tags.extend(tags);
-        }
-
-        // Grab title.
-        if metadata.title.is_empty() {
-            metadata.title = get_single_string_value(&article.data, "name");
-        }
-
-        // If title is empty or a single word, try headline variants.
-        if metadata.title.is_empty() || str_word_count(&metadata.title) == 1 {
-            for (attr, _) in &article.data {
-                if !attr.to_lowercase().contains("headline") {
-                    continue;
-                }
-                let title = get_single_string_value(&article.data, attr);
-                if !title.is_empty() && !title.contains("...") {
-                    metadata.title = title;
-                    break;
-                }
-            }
-        }
-
-        // If title found, use article type as page type.
-        if metadata.page_type.is_empty() && !metadata.title.is_empty() && !article.types.is_empty()
-        {
-            metadata.page_type = article.types[0].clone();
-        }
-    }
-
-    // If author still not found, look in person schemas.
-    if metadata.author.is_empty() {
-        let mut author_names = String::new();
-        for person in &persons {
-            let person_val = Value::Object(person.data.clone());
-            for name in get_schema_names(&person_val, &[]) {
-                let name = super::validate_metadata_name(&name);
-                author_names = super::normalize_authors(&author_names, &name);
-            }
-        }
-        if !author_names.is_empty() {
-            metadata.author = author_names;
-        }
-    }
-
-    // If sitename still not found, look in organization schemas.
-    if metadata.sitename.is_empty() {
-        let mut names = Vec::new();
-        for org in &organizations {
-            let org_val = Value::Object(org.data.clone());
-            for name in get_schema_names(&org_val, &[]) {
-                let name = super::validate_metadata_name(&name);
-                if !name.is_empty() {
-                    names.push(name);
-                }
-            }
-        }
-        if !names.is_empty() {
-            metadata.sitename = names.join("; ");
-        }
-    }
-
-    // If page type still not found, use first article type.
-    if metadata.page_type.is_empty() {
-        if let Some(first) = articles.first() {
-            if !first.types.is_empty() {
-                metadata.page_type = first.types[0].clone();
-            }
-        }
-    }
-
-    // Uniquify tags and categories.
-    let tag_strs: Vec<&str> = metadata.tags.iter().map(|s| s.as_str()).collect();
-    metadata.tags = uniquify_lists(&tag_strs);
-    let cat_strs: Vec<&str> = metadata.categories.iter().map(|s| s.as_str()).collect();
-    metadata.categories = uniquify_lists(&cat_strs);
-
-    // Merge into original metadata.
-    // JSON-LD overrides original for author (JSON-LD is more structured).
-    let mut result = original_metadata;
-    result.title = str_or(&[&result.title, &metadata.title]).to_string();
-    result.page_type = str_or(&[&result.page_type, &metadata.page_type]).to_string();
-    result.author = str_or(&[&metadata.author, &result.author]).to_string();
-
-    if !metadata.categories.is_empty() {
-        result.categories = metadata.categories;
-    }
-    if !metadata.tags.is_empty() {
-        result.tags = metadata.tags;
-    }
-
-    // If new sitename is longer, prefer it.
-    if metadata.sitename.chars().count() > result.sitename.chars().count() {
-        result.sitename = metadata.sitename;
-    }
-
-    result
+fn is_page(kind: &str) -> bool {
+    is_article(kind) || PAGE_TYPES.contains(&kind)
 }
 
-/// Port of `decodeJsonLd`.
-fn decode_json_ld(
-    doc: &Document,
-    _opts: &Options,
-) -> (Vec<SchemaData>, Vec<SchemaData>, Vec<SchemaData>) {
-    let mut persons: Vec<SchemaData> = Vec::new();
-    let mut organizations: Vec<SchemaData> = Vec::new();
-    let mut articles: Vec<SchemaData> = Vec::new();
+fn is_known(kind: &str) -> bool {
+    is_page(kind) || PUBLISHER_TYPES.contains(&kind) || kind == "person"
+}
 
-    // Find all script nodes with JSON+LD schema (exact `type` values —
-    // see `Document::scripts_with_type`).
-    let script_ids = doc.scripts_with_type(&["application/ld+json", "application/settings+json"]);
+// ---------------------------------------------------------------------------
+// Values
+// ---------------------------------------------------------------------------
 
-    for script_id in script_ids {
-        let json_text = doc.text_content(script_id);
-        let json_text = unescape_html(json_text.trim());
-        if json_text.is_empty() {
+/// Clean text of a string value: escaped angle brackets stay as text.
+fn text(value: &Value) -> Option<String> {
+    let text = value.as_str()?;
+    Some(trim_plain(&unescape(&strip_markup(text))))
+}
+
+fn text_at(item: &Object, key: &str) -> Option<String> {
+    item.get(key).and_then(text).filter(|text| !text.is_empty())
+}
+
+fn texts(value: Option<&Value>) -> impl Iterator<Item = String> + '_ {
+    as_list(value)
+        .iter()
+        .filter_map(text)
+        .filter(|text| !text.is_empty())
+}
+
+fn is_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(item) => !item.is_empty(),
+    }
+}
+
+/// Lowercase types of an item.
+fn types(item: &Object) -> impl Iterator<Item = String> + '_ {
+    texts(item.get("@type")).map(|kind| kind.to_lowercase())
+}
+
+/// Cleans JSON source, or a part of it, that cannot be parsed.
+fn clean_source(source: &str) -> String {
+    if !source.contains('\\') {
+        return trim_plain(&strip_markup(source));
+    }
+    let source = source
+        .replace("\\n", "")
+        .replace("\\r", "")
+        .replace("\\t", "");
+    trim_plain(&strip_markup(&unescape(&decode_escapes(&source))))
+}
+
+fn minify(source: &str) -> String {
+    regex!(SPACE, r#"("(?:\\.|[^"\\])*")|\s"#);
+    SPACE
+        .replace_all(source, |found: &Captures| {
+            found
+                .get(1)
+                .map_or("", |string| string.as_str())
+                .to_string()
+        })
+        .into_owned()
+}
+
+fn without_wrapper(source: &str) -> &str {
+    regex!(
+        OPENING,
+        r"^\s*(?:(?://|/\*)\s*)?(?:<!\[CDATA\[|<!--)(?:\s*\*/)?"
+    );
+    regex!(CLOSING, r"(?:(?://|/\*)\s*)?(?:\]\]>|--!?>)(?:\s*\*/)?\s*$");
+    let source = OPENING.find(source).map_or(source, |m| &source[m.end()..]);
+    if source.contains("]>") || source.contains("->") || source.contains("!>") {
+        CLOSING
+            .find(source)
+            .map_or(source, |m| &source[..m.start()])
+    } else {
+        source
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Items
+// ---------------------------------------------------------------------------
+
+fn is_schema_org(context: Option<&Value>) -> bool {
+    regex!(SCHEMA_ORG, r"(?i)^https?://(?:www\.)?schema\.org");
+    match context {
+        Some(Value::String(context)) => SCHEMA_ORG.is_match(context.trim_start()),
+        Some(Value::Object(context)) => is_schema_org(context.get("@vocab")),
+        Some(Value::Array(contexts)) => contexts.iter().any(|item| is_schema_org(Some(item))),
+        _ => false,
+    }
+}
+
+/// Items of all schema.org objects, of a live blog the updates.
+fn collect_items(schema: &Value) -> Vec<&Object> {
+    let mut items = Vec::new();
+    for parent in as_list(Some(schema)).iter().filter_map(Value::as_object) {
+        if !is_schema_org(parent.get("@context")) {
             continue;
         }
-
-        // Try as JSON array first, then as single object.
-        let data_list: Vec<Map<String, Value>> =
-            if let Ok(list) = serde_json::from_str::<Vec<Map<String, Value>>>(&json_text) {
-                list
-            } else if let Ok(obj) = serde_json::from_str::<Map<String, Value>>(&json_text) {
-                vec![obj]
-            } else {
-                tracing::warn!("error in JSON metadata extraction");
-                continue;
-            };
-
-        for data in data_list {
-            find_important_objects(&data, None, &mut persons, &mut organizations, &mut articles);
-        }
-    }
-
-    // Sort by importance (higher importance first).
-    organizations.sort_by(|a, b| {
-        b.importance
-            .partial_cmp(&a.importance)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    articles.sort_by(|a, b| {
-        b.importance
-            .partial_cmp(&a.importance)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    // Prefer persons and organizations nested inside articles.
-    let article_persons: Vec<SchemaData> = persons
-        .iter()
-        .filter(|p| schema_in_article(p, "person"))
-        .cloned()
-        .collect();
-    if !article_persons.is_empty() {
-        persons = article_persons;
-    }
-
-    let article_orgs: Vec<SchemaData> = organizations
-        .iter()
-        .filter(|o| schema_in_article(o, "organization"))
-        .cloned()
-        .collect();
-    if !article_orgs.is_empty() {
-        organizations = article_orgs;
-    }
-
-    (persons, organizations, articles)
-}
-
-/// Port of `findImportantObjects` (recursive).
-///
-/// `parent_ctx` = (parent_types, grandparent_types).
-fn find_important_objects(
-    obj: &Map<String, Value>,
-    parent_ctx: Option<(&[String], Option<&[String]>)>,
-    persons: &mut Vec<SchemaData>,
-    organizations: &mut Vec<SchemaData>,
-    articles: &mut Vec<SchemaData>,
-) {
-    let schema_types = get_schema_types(obj, false);
-
-    let mut is_person = false;
-    let mut is_website = false;
-    let mut is_organization = false;
-    let mut is_article = false;
-    let mut is_posting = false;
-    let mut is_report = false;
-    let mut is_blog = false;
-    let mut is_page = false;
-    let mut is_listing = false;
-
-    for st in &schema_types {
-        let st = st.to_lowercase();
-        is_person = is_person || st == "person";
-        is_website = is_website || st == "website";
-        is_organization = is_organization || st.contains("organization");
-        is_article = is_article || st.contains("article");
-        is_posting = is_posting || st.contains("posting");
-        is_report = is_report || st == "report";
-        is_blog = is_blog || st == "blog";
-        is_page = is_page || st.contains("page");
-        is_listing = is_listing || st.contains("listing");
-    }
-
-    let (parent_types, grandparent_types) = match parent_ctx {
-        Some((pt, gpt)) => (Some(pt.to_vec()), gpt.map(|g| g.to_vec())),
-        None => (None, None),
-    };
-
-    let schema_data = SchemaData {
-        types: schema_types.clone(),
-        data: obj.clone(),
-        importance: 0.0,
-        parent_types,
-        grandparent_types,
-    };
-
-    if is_person {
-        persons.push(schema_data.clone());
-    }
-
-    if is_website || is_organization {
-        let mut sd = schema_data.clone();
-        sd.importance = if is_organization { 2.0 } else { 1.0 };
-        organizations.push(sd);
-    }
-
-    if is_article || is_posting || is_report || is_blog || is_page || is_listing {
-        let mut sd = schema_data.clone();
-        sd.importance = if is_article || is_posting || is_report {
-            3.0
-        } else if is_blog {
-            2.0
-        } else {
-            1.0 // page or listing
+        let is_live_blog = || {
+            let kind = parent.get("@type").and_then(Value::as_str);
+            kind.is_some_and(|kind| kind.to_lowercase().contains("liveblogposting"))
         };
-        articles.push(sd);
-    }
-
-    // Recurse into sub-objects.
-    let child_parent_ctx: (&[String], Option<&[String]>) =
-        (&schema_types, parent_ctx.map(|(pt, _)| pt));
-    for (_, value) in obj {
-        match value {
-            Value::Object(child_obj) => {
-                find_important_objects(
-                    child_obj,
-                    Some(child_parent_ctx),
-                    persons,
-                    organizations,
-                    articles,
-                );
+        let children = parent
+            .get("@graph")
+            .or_else(|| parent.get("liveBlogUpdate").filter(|_| is_live_blog()));
+        match children {
+            Some(children) => {
+                items.extend(as_list(Some(children)).iter().filter_map(Value::as_object));
             }
-            Value::Array(arr) => {
-                for item in arr {
-                    if let Value::Object(child_obj) = item {
-                        find_important_objects(
-                            child_obj,
-                            Some(child_parent_ctx),
-                            persons,
-                            organizations,
-                            articles,
-                        );
-                    }
-                }
-            }
-            _ => {}
+            None => items.push(parent),
         }
+    }
+    items
+}
+
+/// Image of the first article that has one.
+fn find_image(items: &[&Object]) -> Option<String> {
+    let id = |item: &Object| item.get("@id").and_then(text);
+    let references: HashMap<String, &Object> = items
+        .iter()
+        .filter_map(|&item| Some((id(item)?, item)))
+        .collect();
+    let url = |item: &Object| text_at(item, "url").or_else(|| text_at(item, "contentUrl"));
+    let image = |value: &Value| match value {
+        Value::Object(item) => url(item).or_else(|| url(references.get(&id(item)?)?)),
+        value => text(value).filter(|text| !text.is_empty()),
+    };
+    items
+        .iter()
+        .filter(|item| types(item).any(|kind| is_article(&kind)))
+        .find_map(|item| as_list(item.get("image")).iter().find_map(image))
+}
+
+fn is_plausible_sitename(current: &str, candidate: &str, is_webpage: bool) -> bool {
+    !candidate.is_empty()
+        && (current.is_empty()
+            || (!is_webpage && length(current) < length(candidate))
+            || (current.starts_with("http") && !candidate.starts_with("http")))
+}
+
+fn author_name(author: &Value) -> Option<String> {
+    let Value::Object(author) = author else {
+        return text(author);
+    };
+    if author.contains_key("@type") && !types(author).any(|kind| kind == "person") {
+        return None;
+    }
+    match author.get("name") {
+        Some(Value::Array(names)) => {
+            let names: Vec<String> = names.iter().filter_map(text).collect();
+            Some(names.join("; ").trim_matches([';', ' ']).to_string())
+        }
+        Some(Value::Object(name)) => name.get("name").and_then(text),
+        Some(name) => text(name),
+        None if author.contains_key("givenName") && author.contains_key("familyName") => {
+            let parts = ["givenName", "additionalName", "familyName"];
+            let parts: Vec<String> = parts
+                .iter()
+                .filter_map(|&part| author.get(part).and_then(text))
+                .collect();
+            Some(parts.join(" "))
+        }
+        None => None,
     }
 }
 
-/// Port of `getSchemaNames`.
-pub(crate) fn get_schema_names(v: &Value, expected_types: &[&str]) -> Vec<String> {
-    use crate::utils::regex_patterns::{JSON_SYMBOL, NAME_JSON};
-
-    match v {
-        Value::String(s) => {
-            // Handle embedded JSON-like fragments in name strings.
-            let value = if JSON_SYMBOL.is_match(s) {
-                if let Some(caps) = NAME_JSON.captures(s) {
-                    caps.get(1).map(|m| m.as_str()).unwrap_or(s).to_string()
-                } else {
-                    s.clone()
-                }
-            } else {
-                s.clone()
-            };
-            let value = trim(&value);
-            if value.is_empty() {
-                vec![]
-            } else {
-                vec![value]
-            }
-        }
-
-        Value::Object(obj) => {
-            let schema_types = get_schema_types(obj, true);
-
-            // If expected types specified, schema must match one of them.
-            if !expected_types.is_empty() {
-                if schema_types.is_empty() {
-                    return vec![];
-                }
-                let allowed = schema_types
-                    .iter()
-                    .any(|t| expected_types.contains(&t.as_str()));
-                if !allowed {
-                    return vec![];
-                }
-            }
-
-            // Try "name" property.
-            let mut names = get_string_values(obj, "name");
-
-            // If Person with no name, try name combination.
-            if names.is_empty() && schema_types.iter().any(|t| t == "person") {
-                let given = get_single_string_value(obj, "givenName");
-                let additional = get_single_string_value(obj, "additionalName");
-                let family = get_single_string_value(obj, "familyName");
-                let full = trim(&format!("{given} {additional} {family}"));
-                if !full.is_empty() {
-                    names = vec![full];
-                }
-            }
-
-            if names.is_empty() {
-                names = get_string_values(obj, "legalName");
-            }
-            if names.is_empty() {
-                names = get_string_values(obj, "alternateName");
-            }
-
-            if !names.is_empty() {
-                return names;
-            }
-
-            // Recurse if "name" is an object or array.
-            match obj.get("name") {
-                Some(child @ Value::Object(_)) | Some(child @ Value::Array(_)) => {
-                    get_schema_names(child, expected_types)
-                }
-                _ => vec![],
-            }
-        }
-
-        Value::Array(arr) => {
-            let mut names = Vec::new();
-            for item in arr {
-                names.extend(get_schema_names(item, expected_types));
-            }
-            names
-        }
-
-        _ => vec![],
-    }
-}
-
-/// Port of `getSchemaTypes`.
-pub(crate) fn get_schema_types(obj: &Map<String, Value>, to_lower: bool) -> Vec<String> {
-    let mut types = get_string_values(obj, "@type");
-    if to_lower {
-        for t in &mut types {
-            *t = t.to_lowercase();
-        }
-    }
-    types
-}
-
-/// Port of `getStringValues`.
-pub(crate) fn get_string_values(obj: &Map<String, Value>, key: &str) -> Vec<String> {
-    match obj.get(key) {
-        Some(Value::String(s)) => {
-            let s = trim(s);
-            if s.is_empty() {
-                vec![]
-            } else {
-                vec![s]
-            }
-        }
-        Some(Value::Array(arr)) => arr
-            .iter()
-            .filter_map(|item| {
-                if let Value::String(s) = item {
-                    let s = trim(s);
-                    if !s.is_empty() {
-                        Some(s)
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            })
+fn keywords(value: Option<&Value>) -> Vec<String> {
+    /// Longer lists are rather the article text.
+    const MAX_KEYWORDS: usize = 50;
+    let items: Vec<String> = match value.and_then(text) {
+        Some(list) => list
+            .split(',')
+            .map(|item| item.trim().to_string())
             .collect(),
-        _ => vec![],
+        None => texts(value).collect(),
+    };
+    let is_url = |item: &str| item.starts_with("http://") || item.starts_with("https://");
+    let keywords: Vec<String> = items
+        .into_iter()
+        .filter(|item| !item.is_empty() && !is_url(item))
+        .collect();
+    if keywords.len() <= MAX_KEYWORDS {
+        keywords
+    } else {
+        Vec::new()
     }
 }
 
-/// Port of `getSingleStringValue`.
-pub(crate) fn get_single_string_value(obj: &Map<String, Value>, key: &str) -> String {
-    get_string_values(obj, key)
-        .into_iter()
-        .next()
-        .unwrap_or_default()
-}
-
-/// Port of `schemaInArticle`.
-///
-/// Returns true if this schema should be used (either top-level or nested inside an article).
-fn schema_in_article(data: &SchemaData, wanted_type: &str) -> bool {
-    let Some(parent_types) = &data.parent_types else {
-        return true; // No parent = top-level = always include.
-    };
-
-    let parent_is_person = parent_types.iter().any(|t| t.to_lowercase() == "person");
-    let parent_is_organization = parent_types.iter().any(|t| {
-        let t = t.to_lowercase();
-        t == "website" || t.contains("organization")
-    });
-
-    let types_to_check = if (wanted_type == "person" && parent_is_person)
-        || (wanted_type == "organization" && parent_is_organization)
-    {
-        match &data.grandparent_types {
-            None => return true,
-            Some(gpt) => gpt,
+fn read_article(item: &Object, kind: &str, metadata: &mut Metadata) {
+    // a string may hold a serialized object
+    let parsed = text_at(item, "author").and_then(|author| parse_json(&author));
+    for author in as_list(parsed.as_ref().or_else(|| item.get("author"))) {
+        if let Some(name) = author_name(author) {
+            metadata.author = normalize_authors(&metadata.author, &name);
         }
-    } else {
-        parent_types
-    };
-
-    is_article_type_list(types_to_check)
+    }
+    if metadata.categories.is_empty() {
+        metadata.categories = texts(item.get("articleSection")).collect();
+    }
+    // the last source of tags, some sites list unrelated ones
+    if metadata.tags.is_empty() {
+        metadata.tags = keywords(item.get("keywords"));
+    }
+    if metadata.title.is_empty() {
+        let key = if kind == "article" && item.contains_key("name") {
+            "name"
+        } else {
+            "headline"
+        };
+        metadata.title = texts(item.get(key)).next().unwrap_or_default();
+    }
 }
 
-fn is_article_type_list(types: &[String]) -> bool {
-    types.iter().any(|t| {
-        let t = t.to_lowercase();
-        t.contains("article")
-            || t.contains("posting")
-            || t == "report"
-            || t == "blog"
-            || t.contains("page")
-            || t.contains("listing")
-    })
+fn read_items(items: &[&Object], metadata: &mut Metadata, backup_sitename: Option<&str>) {
+    let mut webpage_name: Option<String> = None;
+    for &item in items {
+        let publisher = item.get("publisher").and_then(Value::as_object);
+        if let Some(name) = publisher.and_then(|publisher| text_at(publisher, "name")) {
+            if is_plausible_sitename(&metadata.sitename, &name, false) {
+                metadata.sitename = name;
+            }
+        }
+        // the language declared in the markup comes first
+        if metadata.language.is_empty() {
+            let language = item.get("inLanguage").and_then(Value::as_str);
+            metadata.language = language.and_then(language_code).unwrap_or_default();
+        }
+        let Some(kind) = types(item)
+            .find(|kind| is_known(kind))
+            .or_else(|| types(item).next())
+        else {
+            continue;
+        };
+        if is_page(&kind) && metadata.page_type.is_empty() {
+            metadata.page_type.clone_from(&kind);
+        }
+        if PUBLISHER_TYPES.contains(&kind.as_str()) {
+            let name = ["name", "legalName", "alternateName"]
+                .iter()
+                .filter_map(|&key| item.get(key))
+                .find(|name| is_truthy(name))
+                .and_then(text);
+            if kind == "webpage" {
+                // usually the page title: last resort only
+                webpage_name = webpage_name.or(name);
+            } else if let Some(name) = name {
+                if is_plausible_sitename(&metadata.sitename, &name, false) {
+                    metadata.sitename = name;
+                }
+            }
+        } else if kind == "person" {
+            if let Some(name) = text_at(item, "name").filter(|name| !name.starts_with("http")) {
+                metadata.author = normalize_authors(&metadata.author, &name);
+            }
+        } else if is_article(&kind) {
+            read_article(item, &kind, metadata);
+        }
+    }
+    if let (None, Some(name)) = (backup_sitename, webpage_name) {
+        if is_plausible_sitename(&metadata.sitename, &name, true) {
+            metadata.sitename = name;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Invalid JSON
+// ---------------------------------------------------------------------------
+
+fn authors_by_pattern(source: &str, pattern: &Regex) -> String {
+    let (mut source, mut authors) = (source.to_string(), String::new());
+    loop {
+        let Some(found) = pattern.captures(&source) else {
+            return authors;
+        };
+        let name = found.iter().skip(1).flatten().next();
+        let Some(name) = name.filter(|name| name.as_str().contains(' ')) else {
+            return authors;
+        };
+        authors = normalize_authors(&authors, name.as_str());
+        let range = found.get(0).expect("whole match").range();
+        source.replace_range(range, "");
+    }
+}
+
+/// Values of a pattern whose first group is a string and the second a list.
+fn string_or_list(found: &Captures) -> Vec<String> {
+    regex!(STRING, r#""([^"\\]+)""#);
+    match (found.get(1), found.get(2)) {
+        (Some(value), _) => vec![value.as_str().to_string()],
+        (_, Some(list)) => STRING
+            .captures_iter(list.as_str())
+            .map(|value| value[1].to_string())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Reads what can be recognized in a source that is not valid JSON.
+fn read_invalid(source: &str, metadata: &mut Metadata) {
+    regex!(
+        OTHER_ITEMS,
+        r#",?(?:"\w+":?[:|,\[])?\{?"@type":"(?:[Ii]mageObject|[Oo]rganization|[Ww]eb[Pp]age)","#,
+        r"[^}\[]+\}[\]|}]?",
+    );
+    regex!(
+        AUTHOR,
+        r#"(?s)"author":[^}\[]+?"name?\\?": ?\\?"([^"\\]+)|"author"[^}\[]+?"names?".+?"([^"]+)"#
+    );
+    regex!(PERSON, r#"(?s)"[Pp]erson"[^}]+?"names?".+?"([^"]+)"#);
+    regex!(TYPE, r#""@type"\s*:\s*(?:"([^"]*)"|\[([^\]]*)\])"#);
+    regex!(PUBLISHER, r#""publisher":[^}]+?"name?\\?": ?\\?"([^"\\]+)"#);
+    regex!(
+        CATEGORY,
+        r#""articleSection"\s*:\s*(?:"([^"\\]+)|\[([^\]]*)\])"#
+    );
+    regex!(NAME, r#""@type":"[Aa]rticle", ?"name": ?"([^"\\]+)"#);
+    regex!(HEADLINE, r#""headline": ?"([^"\\]+)"#);
+
+    let without_others = OTHER_ITEMS.replace_all(source, "");
+    let author = [&AUTHOR, &PERSON]
+        .iter()
+        .map(|pattern| authors_by_pattern(&without_others, pattern))
+        .find(|author| !author.is_empty());
+    if let Some(author) = author {
+        metadata.author = author;
+    }
+    // later types may be nested
+    let types = TYPE.captures(source).map(|found| string_or_list(&found));
+    if let Some(kind) = types
+        .iter()
+        .flatten()
+        .map(|kind| clean_source(&kind.to_lowercase()))
+        .find(|kind| is_page(kind))
+    {
+        metadata.page_type = kind;
+    }
+    if let Some(found) = PUBLISHER.captures(source) {
+        let name = clean_source(&found[1]);
+        if !name.contains(',') && is_plausible_sitename(&metadata.sitename, &name, false) {
+            metadata.sitename = name;
+        }
+    }
+    let categories = CATEGORY
+        .captures(source)
+        .map(|found| string_or_list(&found));
+    if let Some(categories) = categories.filter(|categories| !categories.is_empty()) {
+        metadata.categories = categories.iter().map(|name| clean_source(name)).collect();
+    }
+    if metadata.title.is_empty() {
+        if let Some(found) = [&NAME, &HEADLINE]
+            .iter()
+            .find_map(|pattern| pattern.captures(source))
+        {
+            metadata.title = clean_source(&found[1]);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+/// Sources of JSON-LD and of Drupal settings.
+pub(super) fn scripts(tree: &Tree) -> impl Iterator<Item = &str> {
+    let is_json = |kind: &str| matches!(kind, "application/ld+json" | "application/settings+json");
+    tree.iter(tree.root(), TagSet::of(&[Tag::Script]))
+        .filter(move |&id| tree.attr(id, "type").is_some_and(is_json))
+        .filter_map(|id| tree.text(id).map(|text| &**text))
+}
+
+/// Completes the metadata from the page's JSON-LD. `backup_sitename` is a
+/// name better than that of a `WebPage`.
+pub(super) fn read_json_ld(tree: &Tree, metadata: &mut Metadata, backup_sitename: Option<&str>) {
+    for source in scripts(tree) {
+        let source = without_wrapper(source);
+        let schema = parse_json(source).or_else(|| {
+            let minified = minify(source);
+            parse_json(&minified).or_else(|| {
+                let cleaned = clean_source(&minified);
+                let schema = parse_json(&cleaned);
+                if schema.is_none() {
+                    read_invalid(&cleaned, metadata);
+                }
+                schema
+            })
+        });
+        let Some(schema) = schema else {
+            continue;
+        };
+        let items = collect_items(&schema);
+        if metadata.image.is_empty() {
+            metadata.image = find_image(&items).unwrap_or_default();
+        }
+        read_items(&items, metadata, backup_sitename);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dom::Document;
-    use crate::options::Options;
 
-    #[test]
-    fn test_get_string_values_string() {
-        let mut obj = Map::new();
-        obj.insert("name".to_string(), Value::String("Alice".to_string()));
-        assert_eq!(get_string_values(&obj, "name"), vec!["Alice".to_string()]);
+    fn read(source: &str) -> Metadata {
+        let html = format!("<script type='application/ld+json'>{source}</script>");
+        let mut metadata = Metadata::default();
+        read_json_ld(&Tree::parse(&html), &mut metadata, None);
+        metadata
+    }
+
+    fn read_object(fields: &str) -> Metadata {
+        read(&format!(r#"{{"@context":"https://schema.org",{fields}}}"#))
     }
 
     #[test]
-    fn test_get_string_values_array() {
-        let mut obj = Map::new();
-        obj.insert(
-            "name".to_string(),
-            Value::Array(vec![
-                Value::String("Alice".to_string()),
-                Value::String("Bob".to_string()),
-            ]),
+    fn reads_an_article() {
+        let metadata = read_object(
+            r#""@type":"NewsArticle","headline":"A &amp; <b>B</b>","articleSection":["X","Y"],
+               "keywords":"k1, k2,https://a.org","publisher":{"name":"The Paper"},
+               "image":{"@type":"ImageObject","url":"https://a.org/i.png"},
+               "author":[{"@type":"Person","name":"Jane Doe"},{"@type":"Organization","name":"Org"}]"#,
         );
-        let vals = get_string_values(&obj, "name");
-        assert_eq!(vals, vec!["Alice", "Bob"]);
+        assert_eq!(metadata.title, "A & B");
+        assert_eq!(metadata.author, "Jane Doe");
+        assert_eq!(metadata.categories, ["X", "Y"]);
+        assert_eq!(metadata.tags, ["k1", "k2"]);
+        assert_eq!(metadata.sitename, "The Paper");
+        assert_eq!(metadata.image, "https://a.org/i.png");
+        assert_eq!(metadata.page_type, "newsarticle");
     }
 
     #[test]
-    fn test_get_schema_names_string() {
-        let v = Value::String("Jane Doe".to_string());
-        assert_eq!(get_schema_names(&v, &[]), vec!["Jane Doe".to_string()]);
+    fn author_forms() {
+        for (author, expected) in [
+            (r#""Jane Doe""#, "Jane Doe"),
+            (r#"{"givenName":"Jane","familyName":"Doe"}"#, "Jane Doe"),
+            (r#"{"name":["Jane Doe","John Roe"]}"#, "Jane Doe; John Roe"),
+            (r#"{"name":{"name":"Jane Doe"}}"#, "Jane Doe"),
+            (r#""{\"name\":\"Jane Doe\"}""#, "Jane Doe"),
+            (r#"{"@type":"Organization","name":"Org"}"#, ""),
+        ] {
+            let metadata = read_object(&format!(r#""@type":"Article","author":{author}"#));
+            assert_eq!(metadata.author, expected, "{author}");
+        }
     }
 
     #[test]
-    fn test_get_schema_names_object_name() {
-        let json = r#"{"@type": "Person", "name": "John Smith"}"#;
-        let obj: Map<String, Value> = serde_json::from_str(json).unwrap();
-        let v = Value::Object(obj);
-        assert_eq!(get_schema_names(&v, &[]), vec!["John Smith".to_string()]);
+    fn images_follow_references() {
+        let metadata = read_object(
+            r##""@graph":[{"@type":"Article","image":{"@id":"#i"}},
+                {"@type":"ImageObject","@id":"#i","contentUrl":"https://a.org/i.png"}]"##,
+        );
+        assert_eq!(metadata.image, "https://a.org/i.png");
     }
 
     #[test]
-    fn test_get_schema_names_person_type_filter() {
-        let json = r#"{"@type": "Organization", "name": "Acme Corp"}"#;
-        let obj: Map<String, Value> = serde_json::from_str(json).unwrap();
-        let v = Value::Object(obj);
-        // expected_types "person" should reject an Organization.
-        assert!(get_schema_names(&v, &["person"]).is_empty());
+    fn webpage_name_is_the_last_resort() {
+        let metadata = read_object(
+            r#""@graph":[{"@type":"WebPage","name":"A long page title"},{"@type":"WebSite","name":"Site"}]"#,
+        );
+        assert_eq!(metadata.sitename, "Site");
+        let metadata = read_object(r#""@type":"WebPage","name":"Title""#);
+        assert_eq!(metadata.sitename, "Title");
     }
 
     #[test]
-    fn test_get_schema_names_person_given_family() {
-        let json = r#"{"@type": "Person", "givenName": "Jane", "familyName": "Doe"}"#;
-        let obj: Map<String, Value> = serde_json::from_str(json).unwrap();
-        let v = Value::Object(obj);
-        let names = get_schema_names(&v, &[]);
-        assert_eq!(names, vec!["Jane Doe".to_string()]);
+    fn other_vocabularies_are_ignored() {
+        let metadata =
+            read(r#"{"@context":"https://example.org","@type":"Article","headline":"T"}"#);
+        assert_eq!(metadata.title, "");
     }
 
     #[test]
-    fn test_extract_json_ld_article_author() {
-        let html = r#"<html><head>
-            <script type="application/ld+json">
-            {"@type":"Article","name":"Test Article","author":{"@type":"Person","name":"Jane Writer"}}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.author, "Jane Writer");
-        assert_eq!(result.title, "Test Article");
+    fn wrappers_and_raw_line_breaks_are_accepted() {
+        let source =
+            "{\"@context\":\"http://schema.org\",\"@type\":\"Article\",\"headline\":\"A\nB\"}";
+        for wrapped in [
+            format!("//<![CDATA[\n{source}\n//]]>"),
+            format!("<!-- {source} -->"),
+            format!("/*<![CDATA[*/{source}/*]]>*/"),
+        ] {
+            assert_eq!(read(&wrapped).title, "A B", "{wrapped}");
+        }
     }
 
     #[test]
-    fn test_extract_json_ld_type_matching_is_case_sensitive() {
-        // Upstream (cascadia/lxml) compares `type` exactly; the CSS engine
-        // would match case-insensitively. APPLICATION/LD+JSON is not JSON-LD.
-        let html = r#"<html><head>
-            <script type="APPLICATION/LD+JSON">
-            {"@type":"Article","name":"Uppercase","author":{"@type":"Person","name":"Wrong"}}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.author, "");
-        assert_eq!(result.title, "");
-    }
-
-    #[test]
-    fn test_extract_json_ld_settings_json_still_read() {
-        let html = r#"<html><head>
-            <script type="application/settings+json">
-            {"@type":"Article","name":"From Settings","author":{"@type":"Person","name":"Settings Author"}}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.author, "Settings Author");
-        assert_eq!(result.title, "From Settings");
-    }
-
-    #[test]
-    fn test_extract_json_ld_sitename_from_publisher() {
-        let html = r#"<html><head>
-            <script type="application/ld+json">
-            {"@type":"Article","name":"Story","publisher":{"@type":"Organization","name":"The Times"}}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.sitename, "The Times");
-    }
-
-    #[test]
-    fn test_extract_json_ld_array() {
-        // JSON-LD as array of objects.
-        let html = r#"<html><head>
-            <script type="application/ld+json">
-            [{"@type":"Article","name":"Array Article","author":{"@type":"Person","name":"Array Author"}}]
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.title, "Array Article");
-        assert_eq!(result.author, "Array Author");
-    }
-
-    #[test]
-    fn test_extract_json_ld_categories() {
-        let html = r#"<html><head>
-            <script type="application/ld+json">
-            {"@type":"Article","name":"Cat Article","articleSection":["Tech","News"]}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert!(result.categories.contains(&"Tech".to_string()));
-        assert!(result.categories.contains(&"News".to_string()));
-    }
-
-    #[test]
-    fn test_schema_in_article_no_parent() {
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: None,
-            grandparent_types: None,
-        };
-        assert!(schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_schema_in_article_person_in_article() {
-        // Person with parent Article should be included.
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: Some(vec!["Article".to_string()]),
-            grandparent_types: None,
-        };
-        assert!(schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_schema_in_article_person_in_non_article() {
-        // Person with parent Website should be excluded.
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: Some(vec!["WebSite".to_string()]),
-            grandparent_types: None,
-        };
-        assert!(!schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_schema_in_article_person_nested_in_person_top_level() {
-        // Person whose parent Person is itself top-level (no grandparent) → include.
-        // Corresponds to Go: data.Parent.Parent == nil → return true.
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: Some(vec!["Person".to_string()]),
-            grandparent_types: None, // parent Person has no grandparent
-        };
-        assert!(schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_schema_in_article_person_nested_in_person_in_article() {
-        // Person → Person → Article: grandparent is Article → include.
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: Some(vec!["Person".to_string()]),
-            grandparent_types: Some(vec!["Article".to_string()]),
-        };
-        assert!(schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_schema_in_article_person_nested_in_person_not_in_article() {
-        // Person → Person → WebSite: grandparent is not Article → exclude.
-        let sd = SchemaData {
-            types: vec!["Person".to_string()],
-            data: Map::new(),
-            importance: 0.0,
-            parent_types: Some(vec!["Person".to_string()]),
-            grandparent_types: Some(vec!["WebSite".to_string()]),
-        };
-        assert!(!schema_in_article(&sd, "person"));
-    }
-
-    #[test]
-    fn test_extract_json_ld_nested_person_author() {
-        // Person nested inside another Person at top level should still be extracted.
-        let html = r#"<html><head>
-            <script type="application/ld+json">
-            {"@type":"Person","author":{"@type":"Person","name":"Nested Author"}}
-            </script>
-        </head><body></body></html>"#;
-        let doc = Document::parse(html);
-        let result = extract_json_ld(&Options::default(), &doc, Metadata::default());
-        assert_eq!(result.author, "Nested Author");
+    fn invalid_json_is_searched() {
+        let metadata = read(
+            r#"{"@context":"https://schema.org","@type":"NewsArticle","headline":"Title",,
+               "author":{"@type":"Person","name":"Jane Doe"},"articleSection":["X","Y"],
+               "publisher":{"@type":"Organization","name":"Paper"}}"#,
+        );
+        assert_eq!(metadata.title, "Title");
+        assert_eq!(metadata.author, "Jane Doe");
+        assert_eq!(metadata.categories, ["X", "Y"]);
+        assert_eq!(metadata.sitename, "Paper");
+        assert_eq!(metadata.page_type, "newsarticle");
     }
 }

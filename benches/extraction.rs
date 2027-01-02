@@ -6,7 +6,7 @@
 //
 // Three benchmark groups:
 //   1. single_document — individual pages spanning the size spectrum
-//   2. corpus          — all 960 comparison-suite entries in one pass
+//   2. corpus          — the comparison-suite pages in one pass
 //   3. modes           — per-mode throughput (balanced, precision, recall)
 
 use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput};
@@ -67,9 +67,9 @@ fn default_opts() -> Options {
 fn bench_single_document(c: &mut Criterion) {
     // Representative pages from the mock set, spanning the size spectrum.
     let pages: &[(&str, &str)] = &[
-        ("small  (6KB)", "die-partei.net.luebeck.html"),
-        ("medium (85KB)", "zeit.de.zugverkehr.html"),
-        ("large  (382KB)", "reuters.com.parasite.html"),
+        ("small  (12KB)", "die-partei.net.luebeck.html"),
+        ("medium (185KB)", "zeit.de.zugverkehr.html"),
+        ("large  (383KB)", "reuters.com.parasite.html"),
         ("xlarge (906KB)", "pcgamer.com.skyrim.html"),
     ];
 
@@ -88,7 +88,8 @@ fn bench_single_document(c: &mut Criterion) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Full corpus benchmark (960 documents, single-threaded)
+// 2. Full corpus benchmark (934 documents, single-threaded; 26 of the 960
+//    entries are not UTF-8 and are skipped)
 // ---------------------------------------------------------------------------
 
 fn bench_corpus(c: &mut Criterion) {
@@ -99,7 +100,7 @@ fn bench_corpus(c: &mut Criterion) {
     group.sample_size(10); // corpus run is slow; 10 samples is enough
     group.throughput(Throughput::Bytes(total_bytes));
 
-    group.bench_function("extract_all_960", |b| {
+    group.bench_function("extract_all", |b| {
         b.iter_batched(
             || corpus.clone(),
             |docs| {

@@ -7,9 +7,10 @@
 
 Extract readable content, comments, and metadata from web pages.
 
-A Rust port of [go-trafilatura](https://github.com/markusmobius/go-trafilatura),
-which itself ports the Python [trafilatura](https://github.com/adbar/trafilatura)
-library by Adrien Barbaresi.
+A Rust port of the Python [trafilatura](https://github.com/adbar/trafilatura)
+library by Adrien Barbaresi. Its output is tested against Python trafilatura
+2.4.0: by default, the text is the same on 1,028 of 1,050 test pages. Known
+differences are listed in [DEVIATIONS.md](DEVIATIONS.md).
 
 ## Usage
 
@@ -97,10 +98,11 @@ trafilatura --links https://example.com/article
 
 1. Parse HTML and extract metadata from `<meta>`, OpenGraph, and JSON-LD
 2. Clean the DOM (remove scripts, styles, hidden elements, boilerplate)
-3. Score and select content using CSS selector rules and paragraph heuristics
-4. If primary extraction yields too little, fall back to readability-based
-   extraction or baseline (last-resort) extraction
-5. Filter duplicates and check language constraints
+3. Select content using Python trafilatura's rules and paragraph heuristics
+4. With fallback enabled, compare the result with readability and jusText, and
+   use theirs if it is better
+5. If there is still too little text, use a simple baseline extraction
+6. Filter duplicates and check language constraints
 
 ## Language bindings
 
@@ -193,14 +195,19 @@ console.log(result.contentText, result.metadata.title);
 
 ### Speed
 
-Extraction time per document, Rust vs Go ([go-trafilatura](https://github.com/markusmobius/go-trafilatura)) vs Python ([trafilatura](https://github.com/adbar/trafilatura)):
+**4.4x faster than Go and 7x faster than Python** over the 934 pages of the test corpus.
+
+Extraction time, Rust vs Go ([go-trafilatura](https://github.com/markusmobius/go-trafilatura)) vs Python ([trafilatura](https://github.com/adbar/trafilatura)):
 
 | Document | Rust | Go | Python |
 |----------|-----:|---:|-------:|
-| small (6 KB) | 606 µs | 885 µs | 1.12 ms |
-| medium (85 KB) | 3.84 ms | 4.43 ms | 4.54 ms |
-| large (382 KB) | 2.90 ms | 4.47 ms | 3.81 ms |
-| xlarge (906 KB) | 8.81 ms | 12.0 ms | 11.5 ms |
+| small (12 KB) | 0.25 ms | 1.06 ms | 2.24 ms |
+| medium (185 KB) | 2.12 ms | 6.13 ms | 7.43 ms |
+| large (383 KB) | 1.24 ms | 6.02 ms | 4.98 ms |
+| xlarge (906 KB) | 3.84 ms | 16.7 ms | 12.7 ms |
+| corpus (934 pages) | 1.86 s | 8.18 s | 12.95 s |
+
+Medians of three simultaneous runs on an otherwise idle AMD Ryzen 9 7950X3D (Linux): this crate built with Rust 1.99, go-trafilatura v2.2.6 with Go 1.27.5, and Python trafilatura 2.4.0 with Python 3.15.3. All three extract text and metadata; Python ran without its optional language detector `py3langid`.
 
 ### Extraction quality
 
@@ -208,36 +215,34 @@ Evaluated on a 960-entry dataset (strings expected to be present/absent in extra
 
 | Implementation | Precision | Recall | Accuracy | F-score |
 |----------------|----------:|-------:|---------:|--------:|
-| **Rust** (balanced + fallback) | 0.907 | 0.919 | 0.912 | 0.913 |
-| Python trafilatura 2.3.1 | 0.920 | 0.920 | 0.920 | 0.920 |
+| **Rust** (balanced + fallback) | 0.921 | 0.924 | 0.923 | 0.923 |
+| Python trafilatura 2.4.0 | 0.921 | 0.922 | 0.922 | 0.921 |
 | Go go-trafilatura v2.2.6 | 0.916 | 0.917 | 0.916 | 0.916 |
 
-All three implementations produce near-identical quality scores. Minor differences stem from HTML parser handling and Unicode normalization.
-
-Measured on Apple M4 Max, Rust 1.99, go-trafilatura v2.2.6, Python trafilatura 2.3.1, macOS 15.7.
+All three implementations produce near-identical quality scores. Minor differences between Rust and Python stem from the HTML parsers.
 
 Reproduce:
 
 ```sh
-cargo bench --bench extraction -- single_document    # Rust speed (criterion medians)
+cargo bench --bench extraction -- 'single_document|corpus'  # Rust speed (criterion medians)
 cargo test --test comparison_test -- --nocapture     # Rust quality
 cd /path/to/go-trafilatura && \
   go run /path/to/trafilatura-rs/scripts/bench_go.go \
-    -testfiles /path/to/trafilatura-rs/test-files     # Go speed (single-doc medians)
+    -corpus /path/to/trafilatura-rs/comparison-data/entries.json \
+    -testfiles /path/to/trafilatura-rs/test-files     # Go speed
 cd /path/to/go-trafilatura && \
   go run /path/to/trafilatura-rs/scripts/compare_go.go \
     -corpus /path/to/trafilatura-rs/comparison-data/entries.json \
     -testfiles /path/to/trafilatura-rs/test-files     # Go quality
-python3 scripts/bench_speed.py                        # Python speed (median)
+python3 scripts/bench_speed.py \
+  --corpus comparison-data/entries.json               # Python speed (medians)
 python3 scripts/compare_python.py > /dev/null         # Python quality (stderr)
 ```
 
 ## Acknowledgements
 
-- **[Adrien Barbaresi](https://github.com/adbar)** for [trafilatura](https://github.com/adbar/trafilatura) and [htmldate](https://github.com/adbar/htmldate) — the original Python libraries this crate is ultimately ported from, and the source of the date-extraction algorithm ported into `src/metadata/dates.rs`.
-- **[Markus Mobius](https://github.com/markusmobius)** for [go-trafilatura](https://github.com/markusmobius/go-trafilatura) (the direct porting target), [go-htmldate](https://github.com/markusmobius/go-htmldate)/[rust-htmldate](https://github.com/markusmobius/rust-htmldate) (the Apache-2.0 Rust reference for the date cascade), and the test corpora: the 960-entry comparison dataset (serialized from go-trafilatura's `comparisonData`, itself derived from trafilatura's evaluation data) and the cached-page fixtures in `test-files/mock` used for metadata and date testing.
-
-The date-extraction port is released under Apache-2.0, matching rust-htmldate and htmldate.
+- **[Adrien Barbaresi](https://github.com/adbar)** for [trafilatura](https://github.com/adbar/trafilatura) and [htmldate](https://github.com/adbar/htmldate) — the Python libraries this crate is ported from, along with [courlan](https://github.com/adbar/courlan).
+- **[Markus Mobius](https://github.com/markusmobius)** for [go-trafilatura](https://github.com/markusmobius/go-trafilatura) (the porting target of earlier versions) and the test corpora: the 960-entry comparison dataset (serialized from go-trafilatura's `comparisonData`, itself derived from trafilatura's evaluation data) and the cached-page fixtures in `test-files/mock` used for metadata and date testing.
 
 ## License
 

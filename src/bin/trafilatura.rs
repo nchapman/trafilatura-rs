@@ -1,5 +1,3 @@
-// Port of go-trafilatura/cmd/go-trafilatura/main.go and output.go
-
 use std::io::{self, Read, Write};
 
 use clap::{Parser, ValueEnum};
@@ -107,7 +105,7 @@ fn main() {
 
     if cli.verbose {
         tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::DEBUG)
+            .with_max_level(tracing_subscriber::filter::LevelFilter::DEBUG)
             .with_writer(std::io::stderr)
             .init();
     }

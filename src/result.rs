@@ -1,5 +1,3 @@
-// Port of ExtractResult and Metadata from go-trafilatura/core.go and metadata.go
-
 use serde::Serialize;
 
 /// The result of content extraction.

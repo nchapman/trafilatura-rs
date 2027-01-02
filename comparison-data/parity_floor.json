@@ -1,0 +1,134 @@
+{
+  "comments": [
+    1049,
+    9999
+  ],
+  "meta:author": [
+    1017,
+    10000
+  ],
+  "meta:categories": [
+    1017,
+    10000
+  ],
+  "meta:date": [
+    1016,
+    9990
+  ],
+  "meta:description": [
+    1017,
+    10000
+  ],
+  "meta:hostname": [
+    1017,
+    10000
+  ],
+  "meta:image": [
+    1017,
+    10000
+  ],
+  "meta:license": [
+    1017,
+    10000
+  ],
+  "meta:pagetype": [
+    1017,
+    10000
+  ],
+  "meta:sitename": [
+    1017,
+    10000
+  ],
+  "meta:tags": [
+    1017,
+    10000
+  ],
+  "meta:title": [
+    1016,
+    9995
+  ],
+  "meta:url": [
+    1017,
+    10000
+  ],
+  "snippet:author": [
+    682,
+    10000
+  ],
+  "snippet:categories": [
+    681,
+    9985
+  ],
+  "snippet:comments": [
+    933,
+    10000
+  ],
+  "snippet:date": [
+    680,
+    9970
+  ],
+  "snippet:description": [
+    682,
+    10000
+  ],
+  "snippet:hostname": [
+    682,
+    10000
+  ],
+  "snippet:image": [
+    682,
+    10000
+  ],
+  "snippet:license": [
+    682,
+    10000
+  ],
+  "snippet:pagetype": [
+    682,
+    10000
+  ],
+  "snippet:sitename": [
+    681,
+    9985
+  ],
+  "snippet:tags": [
+    682,
+    10000
+  ],
+  "snippet:text": [
+    930,
+    9986
+  ],
+  "snippet:title": [
+    682,
+    10000
+  ],
+  "snippet:url": [
+    674,
+    9882
+  ],
+  "text:default": [
+    1028,
+    9976
+  ],
+  "text:fast": [
+    1027,
+    9967
+  ],
+  "text:links": [
+    1024,
+    9975
+  ],
+  "text:no_tables": [
+    1028,
+    9975
+  ],
+  "text:precision": [
+    1023,
+    9960
+  ],
+  "text:recall": [
+    1028,
+    9976
+  ]
+}

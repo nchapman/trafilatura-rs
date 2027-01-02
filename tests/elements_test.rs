@@ -77,7 +77,7 @@ fn test_table_cell_break_before_formatting_vs_text() {
     let result = extract(&html, &zero_opts()).unwrap();
     assert!(
         result.content_html.contains(
-            "<td><code>k<b>1</b></code><br><b>stable</b><p>older releases</p><code>k2</code></td>"
+            "<td><code>k<b>1</b></code><p><b>stable</b></p><p>older releases</p><code>k2</code></td>"
         ),
         "{}",
         result.content_html
@@ -548,9 +548,9 @@ fn test_code_highlight_js() {
     );
     let result = extract(html, &zero_opts()).expect("extraction should succeed");
     assert!(
-        result
-            .content_html
-            .contains(r"<code>code\nhighlighted more code</code>"),
+        result.content_html.contains(
+            r#"<pre><code class="language-sql">code\nhighlighted more code</code></pre>"#
+        ),
         "content_html should contain collapsed code text, got: {}",
         result.content_html
     );
@@ -663,13 +663,17 @@ fn test_code_pre_with_lang_attr() {
     </div>";
     let result = extract(html, &zero_opts()).expect("extraction should succeed");
     assert!(
-        result.content_html.contains("<code>"),
-        "content_html should contain <code>, got: {}",
+        result
+            .content_html
+            .contains("<pre><code class=\"language-python3\">"),
+        "content_html should keep the language, got: {}",
         result.content_html
     );
+    // line breaks and indentation of code are kept
     assert!(
-        result.content_text.contains("import openai"),
-        "content_text should contain 'import openai'"
+        result.content_text.contains("import\n            openai\n"),
+        "got: {}",
+        result.content_text
     );
     assert!(
         result.content_text.contains("openai_function"),
@@ -731,5 +735,20 @@ fn test_code_pre_code_span() {
     assert!(
         !result.content_html.contains("<q>"),
         "content_html should NOT contain <q>"
+    );
+}
+
+/// Inline tags in list items keep the spaces around them and do not split the
+/// item (issue #22).
+#[test]
+fn test_inline_tags_in_list_items_keep_spaces() {
+    let html = in_article(
+        "<ul><li>Hello <b>big</b> <i>world</i>, <code>x</code> and <a href=\"/u\">link</a> end</li></ul>",
+    );
+    let result = extract(&html, &zero_opts()).unwrap();
+    assert_eq!(result.content_text, "- Hello big world, x and link end");
+    assert_eq!(
+        result.content_html,
+        "<ul><li>Hello <b>big</b> <i>world</i>, <code>x</code> and link end</li></ul>"
     );
 }
