@@ -1,7 +1,9 @@
-# The oracle. Bumping any of these means regenerating comparison-data/python_reference.jsonl.gz.
+# The oracle. Bumping any of these means regenerating comparison-data/python_*.jsonl.gz.
 trafilatura==2.4.0
 courlan==1.5.0
 htmldate==1.11.0
 lxml==6.2.1
 charset-normalizer==3.5.3
 dateparser==1.5.1
+# runs Python's own tests to record their snippets
+pytest==9.2.0

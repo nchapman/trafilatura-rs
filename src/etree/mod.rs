@@ -618,7 +618,8 @@ impl Tree {
         let Some(parent) = self.parent(id) else {
             return;
         };
-        let (text, tail) = (self.get(id).text.clone(), self.get(id).tail.clone());
+        let element = self.get_mut(id);
+        let (text, tail) = (element.text.take(), element.tail.take());
         let (prev, next) = (self.prev(id), self.next(id));
         let (first, last) = (self.get(id).first, self.get(id).last);
         self.push_text_before(parent, prev, text);
@@ -792,6 +793,16 @@ mod tests {
         tree.strip_tags(div, S);
         assert_eq!(show(&tree, div), "<div>012<i></i>345<i></i>6</div>");
         assert_eq!(tree.children(div).count(), 2);
+    }
+
+    #[test]
+    fn strip_tags_leaves_nothing_in_the_removed_element() {
+        let (mut tree, div) = parse("<div>0<s>1</s>2</div>");
+        let removed = tree.first_child(div).unwrap();
+        tree.strip_tags(div, S);
+        assert_eq!(show(&tree, div), "<div>012</div>");
+        // a walk that already looked it up must not see its text again
+        assert!(tree.text(removed).is_none() && tree.tail(removed).is_none());
     }
 
     #[test]

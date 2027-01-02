@@ -1,7 +1,8 @@
 // Parity with Python trafilatura, the reference implementation.
 //
 // Compares our output with comparison-data/python_reference.jsonl.gz, recorded
-// by scripts/parity/generate_reference.py, and fails if any score drops below
+// by scripts/parity/generate_reference.py, and python_snippets.jsonl.gz, recorded
+// by generate_snippets.py, and fails if any score drops below
 // comparison-data/parity_floor.json. After an improvement, raise the floor:
 //
 //     PARITY_UPDATE=1 cargo test --test parity_test
@@ -34,6 +35,19 @@ struct Reference {
     comments: Option<String>,
 }
 
+/// A snippet from the tests of Python trafilatura, with its options.
+#[derive(Deserialize)]
+struct Snippet {
+    html: String,
+    options: BTreeMap<String, serde_json::Value>,
+    limits: BTreeMap<String, usize>,
+    text: Option<String>,
+    #[serde(default)]
+    comments: String,
+    #[serde(default)]
+    meta: BTreeMap<String, serde_json::Value>,
+}
+
 /// Running score of one output: pages equal up to whitespace, and word overlap.
 #[derive(Default, Clone)]
 struct Score {
@@ -60,6 +74,36 @@ fn variant_options(name: &str) -> Options {
         "no_tables" => opts.with_exclude_tables(true),
         other => panic!("unknown variant {other}"),
     }
+}
+
+/// Keep in sync with `OPTIONS` and `LIMITS` in
+/// scripts/parity/generate_snippets.py.
+fn snippet_options(snippet: &Snippet) -> Options {
+    let mut opts = Options::default().with_fallback(true);
+    for (name, value) in &snippet.options {
+        let flag = value.as_bool().unwrap_or_default();
+        match name.as_str() {
+            "url" => opts.original_url = value.as_str().and_then(|url| url::Url::parse(url).ok()),
+            "fast" => opts.enable_fallback = !flag,
+            "favor_precision" if flag => opts.focus = ExtractionFocus::FavorPrecision,
+            "favor_recall" if flag => opts.focus = ExtractionFocus::FavorRecall,
+            "favor_precision" | "favor_recall" => {}
+            "include_comments" => opts.exclude_comments = !flag,
+            "include_tables" => opts.exclude_tables = !flag,
+            "include_images" => opts.include_images = flag,
+            "include_links" => opts.include_links = flag,
+            other => panic!("unknown option {other}"),
+        }
+    }
+    for (name, &value) in &snippet.limits {
+        match name.as_str() {
+            "MIN_EXTRACTED_SIZE" => opts.config.min_extracted_size = value,
+            "MIN_OUTPUT_SIZE" => opts.config.min_output_size = value,
+            "MIN_OUTPUT_COMM_SIZE" => opts.config.min_output_comment_size = value,
+            other => panic!("unknown limit {other}"),
+        }
+    }
+    opts
 }
 
 fn normalize(text: &str) -> String {
@@ -169,6 +213,31 @@ fn score_page(scores: &mut Scores, reference: &Reference) {
     compare(scores, &reference.page, "comments", ours, theirs);
 }
 
+fn score_snippet(scores: &mut Scores, index: usize, snippet: &Snippet) {
+    let page = format!("{index:04}");
+    let result = extract(&snippet.html, &snippet_options(snippet)).ok();
+    let ours = result.as_ref().map_or("", |r| r.content_text.as_str());
+    let theirs = snippet.text.as_deref().unwrap_or("");
+    compare(scores, &page, "snippet:text", ours, theirs);
+    let ours = result.as_ref().map_or("", |r| r.comments_text.as_str());
+    compare(scores, &page, "snippet:comments", ours, &snippet.comments);
+    if let (Some(result), false) = (&result, snippet.meta.is_empty()) {
+        for (field, ours) in metadata(result) {
+            let theirs = reference_value(snippet.meta.get(field));
+            let key = format!("snippet:{field}");
+            compare(scores, &page, &key, &ours, &theirs);
+        }
+    }
+}
+
+fn read_lines<T: serde::de::DeserializeOwned>(path: &str) -> Vec<T> {
+    let file = std::fs::File::open(repo(path)).unwrap();
+    BufReader::new(GzDecoder::new(file))
+        .lines()
+        .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
+        .collect()
+}
+
 fn score_corpus(references: &[Reference]) -> Scores {
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -198,12 +267,12 @@ fn score_corpus(references: &[Reference]) -> Scores {
 
 #[test]
 fn parity_with_python_does_not_regress() {
-    let file = std::fs::File::open(repo("comparison-data/python_reference.jsonl.gz")).unwrap();
-    let references: Vec<Reference> = BufReader::new(GzDecoder::new(file))
-        .lines()
-        .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
-        .collect();
-    let scores = score_corpus(&references);
+    let references: Vec<Reference> = read_lines("comparison-data/python_reference.jsonl.gz");
+    let mut scores = score_corpus(&references);
+    let snippets: Vec<Snippet> = read_lines("comparison-data/python_snippets.jsonl.gz");
+    for (index, snippet) in snippets.iter().enumerate() {
+        score_snippet(&mut scores, index, snippet);
+    }
 
     // [pages equal, mean word overlap in basis points, rounded down]
     let actual: BTreeMap<String, [usize; 2]> = scores

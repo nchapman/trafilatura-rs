@@ -98,6 +98,14 @@ python3 -m venv .venv-parity
 .venv-parity/bin/python scripts/parity/generate_reference.py
 ```
 
+`comparison-data/python_snippets.jsonl.gz` holds the pages in Python's own unit
+tests with its output for them. To record it again, pass a checkout of
+trafilatura at the pinned version:
+
+```sh
+.venv-parity/bin/python scripts/parity/generate_snippets.py path/to/trafilatura
+```
+
 The same environment generates the tables in `src/metadata/data` (public
 suffixes from courlan, month and day names from dateparser). Run this when
 the pinned versions change:
