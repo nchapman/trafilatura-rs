@@ -195,7 +195,9 @@ console.log(result.contentText, result.metadata.title);
 
 ### Speed
 
-Extraction time per document, Rust vs Go ([go-trafilatura](https://github.com/markusmobius/go-trafilatura)) vs Python ([trafilatura](https://github.com/adbar/trafilatura)):
+**4.4x faster than Go and 7x faster than Python** over the 934 pages of the test corpus.
+
+Extraction time, Rust vs Go ([go-trafilatura](https://github.com/markusmobius/go-trafilatura)) vs Python ([trafilatura](https://github.com/adbar/trafilatura)):
 
 | Document | Rust | Go | Python |
 |----------|-----:|---:|-------:|
@@ -222,16 +224,18 @@ All three implementations produce near-identical quality scores. Minor differenc
 Reproduce:
 
 ```sh
-cargo bench --bench extraction -- single_document    # Rust speed (criterion medians)
+cargo bench --bench extraction -- 'single_document|corpus'  # Rust speed (criterion medians)
 cargo test --test comparison_test -- --nocapture     # Rust quality
 cd /path/to/go-trafilatura && \
   go run /path/to/trafilatura-rs/scripts/bench_go.go \
-    -testfiles /path/to/trafilatura-rs/test-files     # Go speed (single-doc medians)
+    -corpus /path/to/trafilatura-rs/comparison-data/entries.json \
+    -testfiles /path/to/trafilatura-rs/test-files     # Go speed
 cd /path/to/go-trafilatura && \
   go run /path/to/trafilatura-rs/scripts/compare_go.go \
     -corpus /path/to/trafilatura-rs/comparison-data/entries.json \
     -testfiles /path/to/trafilatura-rs/test-files     # Go quality
-python3 scripts/bench_speed.py                        # Python speed (median)
+python3 scripts/bench_speed.py \
+  --corpus comparison-data/entries.json               # Python speed (medians)
 python3 scripts/compare_python.py > /dev/null         # Python quality (stderr)
 ```
 
